@@ -94,7 +94,7 @@ static partial class L
         ["В указанное время остров вместо полоски покажет выбранную информацию. Например, с 7:00 до 9:00 — погоду, а вечером — ближайшее напоминание. Музыка и уведомления всё равно важнее. Время пишется как 07:30; интервал может переходить через полночь."] =
             "During the set hours the island shows the chosen info instead of the strip — e.g. weather from 7:00 to 9:00 and the next reminder in the evening. Music and notifications still take priority. Write time as 07:30; a range may cross midnight.",
         ["В этой сборке Discord не настроен."] = "Discord isn't configured in this build.",
-        ["В этой сборке Last.fm не настроен."] = "Last.fm isn't configured in this build.",
+        ["Last.fm временно отключён. Статус и скробблы не отправляются."] = "Last.fm is temporarily disabled. Now Playing and scrobbles are paused.",
         ["Важно: у VK нет открытого API для музыки, поэтому Taskbeat входит как стороннее мобильное приложение. Это неофициальный способ — VK может в любой момент отключить его, а для аккаунта есть риск ограничений. Используйте на свой страх и риск."] =
             "Important: VK has no public music API, so Taskbeat signs in as a third-party mobile app. This is unofficial — VK may disable it at any time and your account may be restricted. Use at your own risk.",
         ["Введите код, который VK показал на телефоне."] = "Enter the code VK showed on your phone.",
@@ -335,7 +335,7 @@ static partial class L
         ["Открыть страницу релиза"] = "Open release page",
         ["Отложить на 10 мин"] = "Snooze 10 min",
         ["Отменить изменения"] = "Discard changes",
-        ["Отмечать прослушанные треки в вашем профиле Last.fm."] = "Scrobble played tracks to your Last.fm profile.",
+        ["Подключите Last.fm заново после обновления. Ключ сессии и данные треков передаются в Last.fm через сервер Taskbeat."] = "Reconnect Last.fm after updating. Your session key and track details are sent to Last.fm via the Taskbeat server.",
         ["Отправить"] = "Send",
         ["Отправить отчёт"] = "Send report",
         ["Отправка отзывов в этой сборке не настроена."] = "Feedback isn't configured in this build.",

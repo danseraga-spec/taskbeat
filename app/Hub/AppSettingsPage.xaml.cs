@@ -119,9 +119,9 @@ internal partial class AppSettingsPage : UserControl
     {
         LastFmConnect.IsEnabled = LastFm.Configured;
         LastFmConnect.Content = LastFm.Connected ? L.T("Отключить") : L.T("Подключить");
-        LastFmText.Text = !LastFm.Configured ? L.T("В этой сборке Last.fm не настроен.")
+        LastFmText.Text = !LastFm.Configured ? L.T("Last.fm временно отключён. Статус и скробблы не отправляются.")
             : LastFm.Connected ? L.F("Скробблинг включён: {0}", LastFm.User)
-            : L.T("Отмечать прослушанные треки в вашем профиле Last.fm.");
+            : L.T("Подключите Last.fm заново после обновления. Ключ сессии и данные треков передаются в Last.fm через сервер Taskbeat.");
         Discord.IsEnabled = DiscordPresence.Configured;
         Discord.IsChecked = SettingsStore.Current.DiscordPresence;
         DiscordText.Text = DiscordPresence.Configured
@@ -133,6 +133,7 @@ internal partial class AppSettingsPage : UserControl
 
     async void LastFmConnectClick(object s, RoutedEventArgs e)
     {
+        if (!LastFm.Configured) return;
         if (lastFmWait != null) { lastFmWait.Cancel(); return; } // «Отмена» во время ожидания
         if (LastFm.Connected) { LastFm.Disconnect(); return; }
         LastFmConnect.IsEnabled = false;

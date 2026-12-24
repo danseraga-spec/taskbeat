@@ -2,7 +2,7 @@ using System.IO;
 using System.IO.Pipes;
 using System.Net.Http;
 using System.Reflection;
-using System.Security.Cryptography;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Windows.Security.Cryptography;
@@ -28,22 +28,22 @@ sealed class LastFmException(int code, string message) : Exception(message)
 
 /// <summary>
 /// Last.fm: «сейчас играет» и скробблинг (трек дослушан до половины или 4 минут).
-/// Ключ приложения (last.fm/api/account/create) берётся из keys.props при сборке.
+/// Авторизация и запись прослушиваний через Worker Taskbeat.
 /// Скробблы, не отправленные из-за сети, копятся в scrobbles.json и уходят позже.
 /// </summary>
 static class LastFm
 {
-    static readonly string ApiKey = AppKeys.Get("LastFmKey");
-    static readonly string Secret = AppKeys.Get("LastFmSecret");
     static readonly string QueueFile = Path.Combine(Paths.DataDir, "scrobbles.json");
-    const string Api = "https://ws.audioscrobbler.com/2.0/";
+    const string Api = "https://taskbeat.danseraga.workers.dev/lastfm";
+    const string Prefix = "relay1:";
 
-    public static bool Configured => ApiKey.Length > 0 && Secret.Length > 0;
-    public static bool Connected => SettingsStore.Current.LastFmSession.Length > 0;
+    // Keep off until a replacement Last.fm application and the relay are verified.
+    public static bool Configured => false;
+    public static bool Connected => SettingsStore.Current.LastFmSession.StartsWith(Prefix, StringComparison.Ordinal);
     public static string User => SettingsStore.Current.LastFmUser;
     public static event Action? Changed;
 
-    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
+    static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(15) };
     static string? session;
     static string? pendingToken;
     static Track? playing;
@@ -69,9 +69,10 @@ static class LastFm
     {
         try
         {
-            var r = await Call("auth.getToken", [], signed: true, post: false);
+            var r = await Call("auth.getToken", []);
             pendingToken = r.GetProperty("token").GetString();
-            AppHost.OpenUri($"https://www.last.fm/api/auth/?api_key={ApiKey}&token={pendingToken}");
+            string apiKey = r.GetProperty("api_key").GetString()!;
+            AppHost.OpenUri($"https://www.last.fm/api/auth/?api_key={Uri.EscapeDataString(apiKey)}&token={Uri.EscapeDataString(pendingToken!)}");
             return null;
         }
         catch (Exception ex) { return ex.Message; }
@@ -91,11 +92,16 @@ static class LastFm
             if (pendingToken == null) return L.T("Сначала нажмите «Подключить»");
             try
             {
-                var r = await Call("auth.getSession", new() { ["token"] = pendingToken }, signed: true, post: false);
+                var r = await Call("auth.getSession", new() { ["token"] = pendingToken });
                 var s = r.GetProperty("session");
                 string key = s.GetProperty("key").GetString() ?? "";
-                SettingsStore.Current.LastFmUser = s.GetProperty("name").GetString() ?? "";
-                SettingsStore.Current.LastFmSession = await ProtectAsync(key);
+                string user = s.GetProperty("name").GetString()!;
+                string protectedKey = await ProtectAsync(key);
+                if (ct.IsCancellationRequested) return "";
+                if (!string.Equals(User, user, StringComparison.OrdinalIgnoreCase))
+                    lock (queueLock) SaveQueue([]);
+                SettingsStore.Current.LastFmUser = user;
+                SettingsStore.Current.LastFmSession = Prefix + protectedKey;
                 SettingsStore.Save();
                 session = key;
                 pendingToken = null;
@@ -151,7 +157,7 @@ static class LastFm
         }
     }
 
-    static Task NowPlayingAsync(Track t) => Call("track.updateNowPlaying", TrackArgs(t), signed: true, post: true);
+    static Task NowPlayingAsync(Track t) => Call("track.updateNowPlaying", TrackArgs(t));
 
     static async Task ScrobbleAsync(Track t, DateTime startedUtc)
     {
@@ -159,7 +165,7 @@ static class LastFm
         a["timestamp"] = new DateTimeOffset(startedUtc).ToUnixTimeSeconds().ToString();
         try
         {
-            await Call("track.scrobble", new(a), signed: true, post: true);
+            await Call("track.scrobble", new(a));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException || ex is LastFmException { Code: 11 or 16 or 29 })
         {
@@ -233,7 +239,7 @@ static class LastFm
                 var args = new Dictionary<string, string>();
                 for (int i = 0; i < batch.Count; i++)
                     foreach (var kv in batch[i]) args[$"{kv.Key}[{i}]"] = kv.Value;
-                await Call("track.scrobble", args, signed: true, post: true);
+                await Call("track.scrobble", args);
                 q.RemoveRange(0, batch.Count);
                 lock (queueLock) SaveQueue(q);
             }
@@ -244,38 +250,26 @@ static class LastFm
 
     // ------------------------------------------------------------------ API
 
-    static async Task<JsonElement> Call(string method, Dictionary<string, string> args, bool signed, bool post)
+    static async Task<JsonElement> Call(string method, Dictionary<string, string> args)
     {
+        if (!Configured) throw new InvalidOperationException("Last.fm disabled");
         args["method"] = method;
-        args["api_key"] = ApiKey;
-        if (method is "track.updateNowPlaying" or "track.scrobble")
-            args["sk"] = session ??= await UnprotectAsync(SettingsStore.Current.LastFmSession);
-        if (signed)
+        if (method.StartsWith("track."))
         {
-            var sb = new StringBuilder();
-            foreach (var kv in args.OrderBy(k => k.Key, StringComparer.Ordinal)) sb.Append(kv.Key).Append(kv.Value);
-            sb.Append(Secret);
-            args["api_sig"] = Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(sb.ToString()))).ToLowerInvariant();
+            if (!Connected) throw new LastFmException(9, "Last.fm: reconnect");
+            args["sk"] = session ??= await UnprotectAsync(SettingsStore.Current.LastFmSession[Prefix.Length..]);
         }
-        args["format"] = "json";
-        HttpResponseMessage resp = post
-            ? await Http.PostAsync(Api, new FormUrlEncodedContent(args))
-            : await Http.GetAsync(Api + "?" + string.Join("&", args.Select(k => k.Key + "=" + Uri.EscapeDataString(k.Value))));
-        using (resp)
+        using var resp = await Http.PostAsJsonAsync(Api, args);
+        resp.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        var root = doc.RootElement;
+        if (root.TryGetProperty("error", out var e))
         {
-            string body = await resp.Content.ReadAsStringAsync();
-            // Last.fm может принять запрос, но отбросить трек (ignoredMessage) — пишем в журнал, чтобы было видно почему
-            if (method.StartsWith("track.") && body.Contains("\"ignoredMessage\"") && !body.Contains("\"ignoredMessage\":{\"code\":\"0\""))
-                Paths.Trace($"last.fm {method}: отброшено {(body.Length > 300 ? body[..300] : body)}");
-            var doc = JsonDocument.Parse(body);
-            if (doc.RootElement.TryGetProperty("error", out var e))
-            {
-                int code = e.GetInt32();
-                if (code == 9) Disconnect(); // сессия отозвана
-                throw new LastFmException(code, doc.RootElement.TryGetProperty("message", out var m) ? $"Last.fm: {m.GetString()}" : $"Last.fm: ошибка {code}");
-            }
-            return doc.RootElement.Clone();
+            int code = e.GetInt32();
+            if (code == 9 && args.ContainsKey("sk")) Disconnect();
+            throw new LastFmException(code, $"Last.fm: {code}");
         }
+        return root.Clone();
     }
 
     static async Task<string> ProtectAsync(string s)
