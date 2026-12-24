@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 namespace CoolPlayer;
 
 /// <summary>Что остров может показывать в спокойном состоянии.</summary>
+public enum FullscreenBehavior { Move, Hide, Overlay }
 public enum InfoKind { Nothing, Clock, Weather, ClockWeather, Date, NextReminder, Custom }
 
 public enum Repeat { None, Daily, Weekdays, Weekly }
@@ -111,6 +112,7 @@ public sealed class AppSettings
     [JsonIgnore] public bool KeepPill { get => !CollapseToStrip; set => CollapseToStrip = !value; }
     public bool StripFullWidth { get; set; } = true;
     public InfoKind IdleContent { get; set; } = InfoKind.ClockWeather;
+    public FullscreenBehavior IslandFullscreen { get; set; } = FullscreenBehavior.Move;
     public double OffsetX { get; set; }
     public double IslandScale { get; set; }          // 0 — авто по разрешению монитора
     public bool AllMonitors { get; set; } = true;     // полоска на каждом мониторе с панелью задач

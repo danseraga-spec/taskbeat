@@ -19,6 +19,13 @@ public static class Options
         new(InfoKind.Custom, L.T("Свой текст")),
     ];
 
+    public static Option<FullscreenBehavior>[] FullscreenModes { get; } =
+    [
+        new(FullscreenBehavior.Move, L.T("Переносить на свободный монитор")),
+        new(FullscreenBehavior.Hide, L.T("Скрывать на всех мониторах")),
+        new(FullscreenBehavior.Overlay, L.T("Оставлять пилюлю поверх окна")),
+    ];
+
     public static Option<double>[] Scales { get; } =
     [
         new(0, L.T("Авто (по разрешению экрана)")),

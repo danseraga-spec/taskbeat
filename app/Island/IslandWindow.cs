@@ -38,7 +38,23 @@ sealed class IslandWindow : Window
     bool standIn;
     /// <summary>Окно сейчас «главное»: показывает пилюлю, трек, уведомления.
     /// Основной монитор — пока на нём нет полноэкранного приложения; иначе его подменяет второй.</summary>
-    public bool IsMain => primary ? !fullscreen : standIn;
+    static FullscreenBehavior Behavior => SettingsStore.Current.IslandFullscreen;
+    public bool ForcePill => primary ? fullscreen && Behavior == FullscreenBehavior.Overlay : standIn;
+    public bool IsMain => primary ? !fullscreen || ForcePill : standIn;
+    bool concealed;
+    bool ShouldHide => (fullscreen && !ForcePill)
+        || (!primary && !standIn && (!SettingsStore.Current.AllMonitors
+            || (Root?.fullscreen == true && Behavior == FullscreenBehavior.Hide)));
+
+    void ApplyVisibility()
+    {
+        bool hide = ShouldHide;
+        if (concealed == hide) return;
+        concealed = hide;
+        view.SetHidden(hide);
+        ShowWindow(hwnd, hide ? 0 : 4);
+        if (!hide) Raise();
+    }
     static IslandWindow? Root => AppHost.Island;
 
 
@@ -56,12 +72,14 @@ sealed class IslandWindow : Window
 
     void ApplyRoles()
     {
-        var stand = fullscreen ? others.FirstOrDefault(o => !o.fullscreen) : null;
+        ApplyVisibility();
+        var stand = fullscreen && Behavior == FullscreenBehavior.Move
+            ? others.FirstOrDefault(o => !o.fullscreen) : null;
         foreach (var o in others)
         {
             bool st = o == stand;
-            if (o.standIn == st) continue;
             o.standIn = st;
+            o.ApplyVisibility();
             o.view.RoleChanged();
         }
         view.RoleChanged();
@@ -206,7 +224,7 @@ sealed class IslandWindow : Window
         int compact = Math.Max(tbPx, (int)Math.Ceiling((tbDip / 2 + 16 * k + 4) * scale));
         int h = tall ? Math.Max(compact, (int)Math.Ceiling(TallDip * k * scale)) : compact;
         SetWindowPos(hwnd, HWND_TOPMOST, taskbar.Left, taskbar.Bottom - h, taskbar.Right - taskbar.Left, h, SWP_NOACTIVATE);
-        if (!primary && !fullscreen) ShowWindow(hwnd, 4);
+        if (!primary && !ShouldHide) ShowWindow(hwnd, 4);
     }
 
     // ------------------------------------------------------------------ мониторы
@@ -243,7 +261,7 @@ sealed class IslandWindow : Window
     void SyncMonitors()
     {
         if (!primary || hwnd == IntPtr.Zero) return;
-        var want = SettingsStore.Current.AllMonitors
+        var want = SettingsStore.Current.AllMonitors || Behavior == FullscreenBehavior.Move
             ? Monitors().Where(m => m != monitor && FindTaskbar(m, out _)).ToList()
             : [];
         foreach (var o in others.Where(o => !want.Contains(o.monitor)).ToList())
@@ -258,6 +276,9 @@ sealed class IslandWindow : Window
             others.Add(w);
         }
         foreach (var o in others) o.Relayout();
+        var fg = GetForegroundWindow();
+        if (IsFullscreen(fg) && !All.Any(w => w.hwnd == fg))
+            foreach (var w in All) w.OnForegroundChanged(fg, false);
         UpdateRoles();
     }
 
@@ -290,7 +311,7 @@ sealed class IslandWindow : Window
         SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
         view.Peek(seconds, () =>
         {
-            if (fullscreen) { view.SetHidden(true); ShowWindow(hwnd, 0); }
+            if (ShouldHide) { view.SetHidden(true); ShowWindow(hwnd, 0); }
         });
     }
 
@@ -305,9 +326,8 @@ sealed class IslandWindow : Window
     {
         if (fs == fullscreen) return;
         fullscreen = fs;
-        view.SetHidden(fs);
-        ShowWindow(hwnd, fs ? 0 : 4); // SW_HIDE / SW_SHOWNOACTIVATE
-        if (!fs)
+        ApplyVisibility();
+        if (!ShouldHide)
         {
             // панель задач, появляясь после полноэкранного режима, встаёт поверх нас — поднимаемся обратно
             Raise();
@@ -320,7 +340,7 @@ sealed class IslandWindow : Window
 
     void Raise()
     {
-        if (hwnd == IntPtr.Zero || fullscreen) return;
+        if (hwnd == IntPtr.Zero || ShouldHide) return;
         SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     }
 
@@ -383,7 +403,7 @@ sealed class IslandWindow : Window
             if (fgMon == monitor || !fsAlive) SetFullscreen(false);
         }
         // панель задач при клике поднимается выше нас — возвращаемся наверх
-        if (!fullscreen)
+        if (!ShouldHide)
             SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     }
 

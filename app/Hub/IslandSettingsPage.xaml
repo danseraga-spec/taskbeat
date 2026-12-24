@@ -47,6 +47,11 @@
                         <TextBlock Text="Остров раскрывается на том мониторе, где вы навели курсор. Напоминания и уведомления — на основном."
                                    Opacity="0.65" TextWrapping="Wrap" Margin="0,4,0,0"/>
 
+                        <TextBlock Text="Полноэкранный режим на основном мониторе" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,24,0,8"/>
+                        <ComboBox ItemsSource="{x:Static local:Options.FullscreenModes}" DisplayMemberPath="Name" SelectedValuePath="Value"
+                                  SelectedValue="{Binding IslandFullscreen}" MinWidth="320" HorizontalAlignment="Left"/>
+                        <TextBlock Text="Если свободного монитора нет, при переносе пилюля скроется." Opacity="0.65" TextWrapping="Wrap" Margin="0,6,0,0"/>
+
                         <TextBlock Text="События" FontSize="18" FontWeight="SemiBold" Margin="0,26,0,8"/>
                         <CheckBox Content="Показывать название нового трека" IsChecked="{Binding TrackPeek}"/>
                         <CheckBox Content="«Скопировано» при копировании в буфер" IsChecked="{Binding ClipboardToast}"/>

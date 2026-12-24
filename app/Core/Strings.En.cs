@@ -5,6 +5,11 @@ static partial class L
     // Русский → английский. Ключ — строка ровно как в коде/разметке.
     static readonly Dictionary<string, string> En_ = new()
     {
+        ["Переносить на свободный монитор"] = "Move to an available monitor",
+        ["Скрывать на всех мониторах"] = "Hide on all monitors",
+        ["Оставлять пилюлю поверх окна"] = "Keep the pill over fullscreen apps",
+        ["Полноэкранный режим на основном мониторе"] = "Fullscreen on the primary monitor",
+        ["Если свободного монитора нет, при переносе пилюля скроется."] = "When moving, the pill hides if no monitor is available.",
         [" · каждую неделю"] = " · weekly",
         [" · каждый день"] = " · daily",
         [" · по будням"] = " · weekdays",

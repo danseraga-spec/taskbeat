@@ -159,13 +159,13 @@ sealed class IslandView : FrameworkElement
         if (Live.Current != null) return Mode.Live;
         if (M.Has && M.Playing) return Mode.Media;
         var rule = Scheduler.ActiveRule();
-        if (rule != null)
+        if (rule != null && (!host.ForcePill || rule.Content != InfoKind.Nothing))
         {
             info = rule.Content;
             infoText = rule.CustomText;
             return rule.Content == InfoKind.Nothing ? Mode.Strip : Mode.Info;
         }
-        if (!S.CollapseToStrip)
+        if (host.ForcePill || !S.CollapseToStrip)
         {
             info = S.IdleContent;
             infoText = "";
