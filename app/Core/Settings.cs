@@ -113,6 +113,7 @@ public sealed class AppSettings
     public bool StripFullWidth { get; set; } = true;
     public InfoKind IdleContent { get; set; } = InfoKind.ClockWeather;
     public FullscreenBehavior IslandFullscreen { get; set; } = FullscreenBehavior.Move;
+    public string IslandMonitor { get; set; } = "";
     public double OffsetX { get; set; }
     public double IslandScale { get; set; }          // 0 — авто по разрешению монитора
     public bool AllMonitors { get; set; } = true;     // полоска на каждом мониторе с панелью задач

@@ -72,9 +72,24 @@ internal partial class IslandSettingsPage : UserControl
     {
         model = SettingsStore.Current.Clone();
         DataContext = model;
+        LoadMonitors(model.IslandMonitor);
         AutoStartBox.IsChecked = Autostart.Enabled;
         CityStatus.Text = model.Lat != null ? $"Сейчас: {model.CityResolved}" : L.T("Город не задан — погода не показывается");
         SaveError.Text = "";
+    }
+
+    void RefreshMonitors(object sender, EventArgs e) =>
+        LoadMonitors(MonitorPicker.SelectedValue as string ?? model.IslandMonitor);
+
+    void LoadMonitors(string id)
+    {
+        var choices = new List<Option<string>> { new("", L.T("Авто — основной монитор Windows")) };
+        foreach (var display in IslandWindow.Displays())
+            choices.Add(new(display.Id, display.Label));
+        if (!choices.Any(o => o.Value == id))
+            choices.Add(new(id, L.T("Выбранный монитор отключён")));
+        MonitorPicker.ItemsSource = choices;
+        MonitorPicker.SelectedValue = id;
     }
 
     public void SelectTab(int i) => Tabs.SelectedIndex = i;
@@ -170,6 +185,7 @@ internal partial class IslandSettingsPage : UserControl
         // поля плеера меняются вне этой страницы — не затираем их
         model.Volume = cur.Volume; model.Shuffle = cur.Shuffle; model.RepeatOne = cur.RepeatOne;
         model.StartMinimized = cur.StartMinimized; model.SuspendTabs = cur.SuspendTabs; model.LastPage = cur.LastPage;
+        model.IslandMonitor = MonitorPicker.SelectedValue as string ?? model.IslandMonitor;
         SettingsStore.Replace(model);
         Reload();
         AppHost.Toast(L.T("Настройки острова сохранены"));

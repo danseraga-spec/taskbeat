@@ -140,6 +140,7 @@ sealed class IslandWindow : Window
         SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(ex | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE));
         HwndSource.FromHwnd(hwnd)!.AddHook(WndProc);
         if (!primary) { Relayout(); return; }
+        monitor = PreferredMonitor();
 
         taskbarCreatedMsg = RegisterWindowMessageW("TaskbarCreated");
         RegisterAppBar();
@@ -150,7 +151,7 @@ sealed class IslandWindow : Window
 
         Relayout();
         Hotkeys.Register(hwnd);
-        SettingsStore.Changed += () => { Relayout(); SyncMonitors(); };
+        SettingsStore.Changed += SyncMonitors;
         Later(800, SyncMonitors);
         Notifications.Start(this);
 
@@ -188,14 +189,13 @@ sealed class IslandWindow : Window
 
     void DoRelayout()
     {
-        if (primary)
+        if (monitor == MonitorFromPoint(new POINT(), 1))
         {
             var d = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>() };
             int sw = GetSystemMetrics(0), sh = GetSystemMetrics(1);
             taskbar = SHAppBarMessage(ABM_GETTASKBARPOS, ref d) != IntPtr.Zero && d.uEdge == ABE_BOTTOM
                 ? d.rc
                 : new RECT { Left = 0, Top = sh, Right = sw, Bottom = sh };
-            monitor = MonitorFromPoint(new POINT(), 1); // MONITOR_DEFAULTTOPRIMARY
         }
         else if (!FindTaskbar(monitor, out taskbar))
         {
@@ -245,6 +245,10 @@ sealed class IslandWindow : Window
                 var m = mi.rcMonitor;
                 if (Math.Abs(m.Bottom - r.Bottom) <= 2 && r.Right - r.Left > (m.Right - m.Left) / 2) return true;
             }
+            // Windows может не выводить панель задач на дополнительных экранах.
+            r = mi.rcMonitor;
+            r.Top = r.Bottom - (int)Math.Round(40 * MonitorDpi(mon) / 96.0);
+            return true;
         }
         r = default;
         return false;
@@ -257,12 +261,73 @@ sealed class IslandWindow : Window
         return list;
     }
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct MonitorDetails
+    {
+        public MONITORINFO Info;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct DisplayDevice
+    {
+        public int Size;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
+        public int Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Interface;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string RegistryKey;
+    }
+
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", ExactSpelling = true)]
+    static extern bool ReadMonitor(IntPtr handle, ref MonitorDetails details);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    static extern bool EnumDisplayDevicesW(string name, uint index, ref DisplayDevice device, uint flags);
+
+    internal static IEnumerable<(IntPtr Handle, string Id, string Label)> Displays()
+    {
+        foreach (var m in Monitors())
+        {
+            var d = new MonitorDetails { Info = new MONITORINFO { cbSize = Marshal.SizeOf<MonitorDetails>() } };
+            if (!ReadMonitor(m, ref d)) continue;
+            var dev = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>() };
+            string id = EnumDisplayDevicesW(d.Name, 0, ref dev, 1) && !string.IsNullOrEmpty(dev.Interface)
+                ? dev.Interface : d.Name;
+            var r = d.Info.rcMonitor;
+            var number = d.Name.Replace(@"\\.\DISPLAY", "");
+            var label = L.F("Монитор {0}", number) + $" · {r.Right - r.Left} × {r.Bottom - r.Top}";
+            if ((d.Info.dwFlags & 1) != 0) label += L.T(" · основной в Windows");
+            yield return (m, id, label);
+        }
+    }
+
+    static IntPtr PreferredMonitor()
+    {
+        var id = SettingsStore.Current.IslandMonitor;
+        if (!string.IsNullOrEmpty(id))
+            foreach (var display in Displays())
+                if (string.Equals(display.Id, id, StringComparison.OrdinalIgnoreCase)) return display.Handle;
+        return MonitorFromPoint(new POINT(), 1);
+    }
+
     /// <summary>Полоски на остальных мониторах: создаём/убираем под текущую конфигурацию экранов.</summary>
     void SyncMonitors()
     {
         if (!primary || hwnd == IntPtr.Zero) return;
+        var selected = PreferredMonitor();
+        var previousMonitor = monitor;
+        var previousFullscreen = fsWnd;
+        bool wasFullscreen = fullscreen;
+        if (selected != monitor)
+        {
+            var target = others.FirstOrDefault(o => o.monitor == selected);
+            monitor = selected;
+            fsWnd = target?.fsWnd ?? IntPtr.Zero;
+            SetFullscreen(target?.fullscreen == true);
+        }
+        Relayout();
         var want = SettingsStore.Current.AllMonitors || Behavior == FullscreenBehavior.Move
-            ? Monitors().Where(m => m != monitor && FindTaskbar(m, out _)).ToList()
+            ? Monitors().Where(m => m != monitor).ToList()
             : [];
         foreach (var o in others.Where(o => !want.Contains(o.monitor)).ToList())
         {
@@ -274,6 +339,11 @@ sealed class IslandWindow : Window
             var w = new IslandWindow(m);
             w.Show();
             others.Add(w);
+            if (m == previousMonitor && wasFullscreen)
+            {
+                w.fsWnd = previousFullscreen;
+                w.SetFullscreen(true);
+            }
         }
         foreach (var o in others) o.Relayout();
         var fg = GetForegroundWindow();
