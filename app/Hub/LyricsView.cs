@@ -44,9 +44,12 @@ sealed class LyricsView : UserControl
     static readonly IEasingFunction Ease = new CubicEase { EasingMode = EasingMode.EaseOut };
     static readonly IEasingFunction Soft = new SineEase { EasingMode = EasingMode.EaseInOut };
 
-    public LyricsView(Action close)
+    readonly bool stage;
+
+    public LyricsView(Action close, bool stage = false)
     {
         this.close = close;
+        this.stage = stage;
         Background = new SolidColorBrush(Color.FromRgb(6, 6, 8));
         Focusable = true;
 
@@ -114,35 +117,40 @@ sealed class LyricsView : UserControl
             userScrollAt = DateTime.Now;
             double y = shift.Y + e.Delta * 0.6;
             shift.BeginAnimation(TranslateTransform.YProperty, null);
-            shift.Y = y;
+            shift.Y = Math.Clamp(y, Math.Min(0, viewport.ActualHeight * .55 - lines.ActualHeight), viewport.ActualHeight * .4);
             e.Handled = true;
         };
         viewport.SizeChanged += (_, _) => { lines.Width = viewport.ActualWidth; active = -2; Sync(); };
 
         var content = new DockPanel();
         DockPanel.SetDock(head, Dock.Top);
-        content.Children.Add(head);
+        if (!stage) content.Children.Add(head);
         content.Children.Add(viewport);
 
         var root = new Grid();
-        root.Children.Add(backdrop);
-        root.Children.Add(shade);
+        if (!stage) root.Children.Add(backdrop);
+        if (!stage) root.Children.Add(shade);
+        else Background = Brushes.Transparent;
         root.Children.Add(content);
         Content = root;
 
         timer.Tick += (_, _) => Sync();
         KeyDown += (_, e) => { if (e.Key == Key.Escape) close(); };
+        if (stage) { ApplyMode(); return; }
         AppHost.Player.Changed += () => { if (IsVisible) Reload(); };
         AppHost.Media.Changed += _ => { if (IsVisible) Reload(); };
         Perf.Changed += () => { ApplyMode(); key = ""; if (IsVisible) Reload(); };
         ApplyMode();
     }
 
+    internal void RefreshStage() { ApplyMode(); Reload(); }
+
     void ApplyMode()
     {
         bool game = Perf.NoBackdrop;
         backdrop.Visibility = game ? Visibility.Collapsed : Visibility.Visible;
-        timer.Interval = TimeSpan.FromMilliseconds(Perf.NoLyricsAnim ? 250 : 50);
+        var interval = TimeSpan.FromMilliseconds(Perf.NoLyricsAnim ? 250 : 50);
+        if (timer.Interval != interval) timer.Interval = interval;
     }
 
     public void Show(Track? t)
@@ -155,7 +163,7 @@ sealed class LyricsView : UserControl
         Focus();
     }
 
-    public void Hide() => timer.Stop();
+    public void Hide() { timer.Stop(); if (stage) ++loadVersion; }
 
     // ------------------------------------------------------------------ загрузка
 
@@ -180,10 +188,11 @@ sealed class LyricsView : UserControl
 
         title.Text = t.Length > 0 ? t : L.T("Ничего не играет");
         artist.Text = a;
-        var img = Cover(vk, 112) ?? AppHost.Media.State.Art;
+        var img = stage ? null : Cover(vk, 112) ?? AppHost.Media.State.Art;
         art.ImageSource = img;
-        backdrop.Source = Perf.NoBackdrop ? null : Cover(vk, 300) ?? AppHost.Media.State.Art;
+        backdrop.Source = stage || Perf.NoBackdrop ? null : Cover(vk, 300) ?? AppHost.Media.State.Art;
         lines.Children.Clear();
+        userScrolled = false;
         data = null;
         active = -2;
         sourceInfo.Text = "";
@@ -203,16 +212,20 @@ sealed class LyricsView : UserControl
         Build();
     }
 
-    static ImageSource? Cover(Track? t, int px)
+    internal static ImageSource? Cover(Track? t, int px)
     {
         var u = t?.CoverBig ?? t?.Cover;
         if (u == null) return null;
-        var b = new BitmapImage();
-        b.BeginInit();
-        b.UriSource = new Uri(u);
-        b.DecodePixelWidth = px;
-        b.EndInit();
-        return b;
+        try
+        {
+            var b = new BitmapImage();
+            b.BeginInit();
+            b.UriSource = new Uri(u);
+            b.DecodePixelWidth = px;
+            b.EndInit();
+            return b;
+        }
+        catch (Exception) { return null; }
     }
 
     void Build()
@@ -226,7 +239,7 @@ sealed class LyricsView : UserControl
             var tb = new TextBlock
             {
                 Text = empty ? (synced ? "• • •" : " ") : l.Text,
-                FontSize = synced ? 32 : 22,
+                FontSize = stage ? (synced ? 36 : 26) : synced ? 32 : 22,
                 FontWeight = synced ? FontWeights.Bold : FontWeights.SemiBold,
                 FontFamily = new FontFamily("Segoe UI Variable Display, Segoe UI"),
                 TextWrapping = TextWrapping.Wrap,
@@ -257,7 +270,7 @@ sealed class LyricsView : UserControl
 
     // ------------------------------------------------------------------ синхронизация
 
-    static void SeekTo(double sec)
+    internal static void SeekTo(double sec)
     {
         var p = AppHost.Player.Current;
         var m = AppHost.Media.State;

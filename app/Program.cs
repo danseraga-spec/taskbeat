@@ -30,9 +30,14 @@ static class Program
             return;
         }
 
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        if (Maintenance.BeginSession(app, args.Contains("--safe-mode")))
+        {
+            Maintenance.RunSafe(app);
+            return;
+        }
         CrashReport.OnStart();
         Paths.Trace($"запуск {Environment.ProcessPath} [{string.Join(' ', args)}] папка данных={Paths.DataDir} рабочая={Environment.CurrentDirectory}");
-        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         // при выключении/перезагрузке Windows — успеть сохранить настройки
         app.SessionEnding += (_, _) => { Paths.Trace("завершение сеанса Windows"); SettingsStore.Save(); BannerGuard.Restore(); CrashReport.OnCleanExit(); };
         // ошибка в одном месте не должна ронять плеер — пишем в лог и живём дальше
@@ -44,6 +49,17 @@ static class Program
             (_, _) => app.Dispatcher.BeginInvoke(() => AppHost.ShowHub()), null, -1, false);
 
         AppHost.Start(startHidden: args.Contains("--tray") || SettingsStore.Current.StartMinimized, args);
+        app.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () =>
+        {
+            if (args.Contains("--updated"))
+            {
+                app.Exit += (_, _) => MaintenanceUpdate.Ready();
+                var grace = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+                grace.Tick += (_, _) => { grace.Stop(); MaintenanceUpdate.Ready(); };
+                grace.Start();
+            }
+            if (args.Contains("--rollback")) AppHost.Toast(L.En ? "Previous version restored" : "Восстановлена предыдущая версия");
+        });
         app.Run();
     }
 

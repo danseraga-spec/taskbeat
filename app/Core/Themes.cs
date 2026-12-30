@@ -15,15 +15,26 @@ static class Themes
     ];
 
     public static bool IsLight { get; private set; }
+    public static bool Winter { get; private set; }
     public static Color Accent { get; private set; } = Color.FromRgb(255, 194, 74);
 
     public static void Apply(ResourceDictionary d)
     {
         var s = SettingsStore.Current;
+        Winter = s.Theme == "winter";
         IsLight = s.Theme == "light" || (s.Theme == "system" && SystemIsLight());
         try { Accent = (Color)ColorConverter.ConvertFromString(s.AccentColor); } catch { }
         d["Accent"] = Freeze(Accent);
         d["Gold"] = Freeze(Accent);
+        if (Winter || s.Theme == "glass")
+        {
+            d["Panel"] = Brush(Winter ? "#0B191B" : "#18202C");
+            d["Panel2"] = Brush(Winter ? "#142A29" : "#263141");
+            d["Hover"] = Brush(Winter ? "#234039" : "#334158");
+        }
+        if (s.Theme == "oled") { d["Panel"] = Brushes.Black; d["Panel2"] = Brush("#101010"); }
+        if (s.Theme == "gaming") { d["Panel"] = Brush("#101017"); d["Panel2"] = Brush("#20202E"); }
+        if (s.Theme == "minimal") { d["Panel"] = Brush("#121212"); d["Panel2"] = Brush("#202020"); }
         if (!IsLight) return;
         d["Bg"] = Brush("#F4F4F6");
         d["Panel"] = Brush("#FFFFFF");

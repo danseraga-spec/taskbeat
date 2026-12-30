@@ -17,6 +17,11 @@ static class TrackMenu
         };
         var vk = AppHost.Vk;
         bool login = vk.LoggedIn;
+        m.Items.Add(Item("E710", L.En ? "Add to a Taskbeat collection" : "В подборку Taskbeat", () =>
+        {
+            CollectionsPage.Add(t);
+            return Task.CompletedTask;
+        }));
 
         if (LocalLibrary.PathOf(t) is { } path)
         {

@@ -1,10 +1,11 @@
 <Window x:Class="CoolPlayer.HubWindow"
         x:ClassModifier="internal"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:local="clr-namespace:CoolPlayer"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Taskbeat"
         Icon="/Assets/taskbeat.ico"
-        Width="1200" Height="780" MinWidth="920" MinHeight="600"
+        Width="1290" Height="844" MinWidth="960" MinHeight="600"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource Bg}" Foreground="{StaticResource Fg}"
         FontFamily="Segoe UI Variable Display, Segoe UI"
@@ -15,7 +16,7 @@
 
     <Grid x:Name="Root">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="240"/>
+            <ColumnDefinition Width="222"/>
             <ColumnDefinition/>
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
@@ -24,13 +25,12 @@
         </Grid.RowDefinitions>
 
         <!-- ================= боковое меню -->
-        <Border Background="{StaticResource Panel}">
-            <DockPanel Margin="12,14,12,12">
+        <Border Background="{StaticResource Panel}" Margin="8,8,0,0" CornerRadius="16">
+            <DockPanel Margin="9,9,9,9">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,4,0,8">
                     <Image Source="{StaticResource Logo}" Width="36" Height="36"/>
                     <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="Taskbeat" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Fg}"/>
-                        <TextBlock Text="музыка на панели задач" FontSize="11" Foreground="{StaticResource Fg2}" Margin="0,-2,0,0"/>
                     </StackPanel>
                 </StackPanel>
 
@@ -40,15 +40,18 @@
                     <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE713;" Content="Настройки" Checked="NavChecked" Uid="settings"/>
                 </StackPanel>
 
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,6,0,10">
                     <StackPanel x:Name="Nav">
+                        <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE80F;" Content="Главная" Checked="NavChecked" Uid="home"/>
+                        <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE721;" Content="Поиск" Checked="NavChecked" Uid="vk:search"/>
                         <TextBlock Style="{StaticResource NavHeader}" Text="VK МУЗЫКА"/>
                         <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xEB51;" Content="Моя музыка" Checked="NavChecked" Uid="vk:my"/>
                         <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE734;" Content="Рекомендации" Checked="NavChecked" Uid="vk:recs"/>
                         <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE90B;" Content="Плейлисты" Checked="NavChecked" Uid="vk:playlists"/>
-                        <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE721;" Content="Поиск" Checked="NavChecked" Uid="vk:search"/>
 
                         <TextBlock Style="{StaticResource NavHeader}" Text="БИБЛИОТЕКА"/>
+                        <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE8B7;" Content="Мои подборки" Checked="NavChecked" Uid="collections"/>
+                        <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE9D2;" Content="Статистика" Checked="NavChecked" Uid="stats"/>
                         <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE8FD;" Content="Очередь" Checked="NavChecked" Uid="vk:queue"/>
                         <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE81C;" Content="История" Checked="NavChecked" Uid="vk:history"/>
                         <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE7F8;" Content="На компьютере" Checked="NavChecked" Uid="local"/>
@@ -58,20 +61,40 @@
                         <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE753;" Content="SoundCloud" Checked="NavChecked" Uid="web:soundcloud"/>
                         <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE8D6;" Content="Яндекс Музыка" Checked="NavChecked" Uid="web:yandex"/>
                         <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE7F4;" Content="Пульт · Spotify" Checked="NavChecked" Uid="remote"/>
+                        <TextBlock Style="{StaticResource NavHeader}" Text="УПРАВЛЕНИЕ"/>
+                        <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE767;" Content="Звук" Checked="NavChecked" Uid="audio"/>
+                        <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE790;" Content="Студия острова" Checked="NavChecked" Uid="studio"/>
+                        <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE7FC;" Content="Профили" Checked="NavChecked" Uid="profiles"/>
+                        <RadioButton Style="{StaticResource Nav}" GroupName="nav" Tag="&#xE9D9;" Content="Диагностика" Checked="NavChecked" Uid="maintenance"/>
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>
         </Border>
 
         <!-- ================= контент -->
-        <Grid Grid.Column="1">
+        <Border Grid.Column="1" CornerRadius="16" Background="{StaticResource Panel}" Margin="8,8,8,0">
+        <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="56"/>
+                <RowDefinition Height="70"/>
                 <RowDefinition/>
             </Grid.RowDefinitions>
-            <TextBlock x:Name="PageTitle" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="32,0,0,4"/>
+            <Border CornerRadius="16" Grid.RowSpan="2" IsHitTestVisible="False">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#1CFFB751" Offset="0"/>
+                        <GradientStop Color="#00FFB751" Offset=".44"/>
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
+            <TextBlock x:Name="PageTitle" FontSize="27" FontWeight="Bold" VerticalAlignment="Center" Margin="28,6,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,153,0" WindowChrome.IsHitTestVisibleInChrome="True">
+                <Button Style="{StaticResource Icon}" Content="&#xE721;" ToolTip="Поиск" Click="QuickSearch"/>
+                <Button Style="{StaticResource Icon}" Content="&#xE8FD;" ToolTip="Очередь" Click="QueueClick"/>
+                <Button Style="{StaticResource Icon}" Content="&#xE767;" ToolTip="Звук" Click="AudioClick"/>
+            </StackPanel>
             <ContentControl x:Name="PageHost" Grid.Row="1" Focusable="False"/>
             <ContentControl x:Name="LyricsHost" Grid.RowSpan="2" Focusable="False" Visibility="Collapsed"/>
+            <local:SnowLayer Grid.RowSpan="2"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
                 <Button Style="{StaticResource Caption}" Content="&#xE921;" Click="MinClick" WindowChrome.IsHitTestVisibleInChrome="True"/>
                 <Button Style="{StaticResource Caption}" x:Name="MaxBtn" Content="&#xE922;" Click="MaxClick" WindowChrome.IsHitTestVisibleInChrome="True"/>
@@ -79,6 +102,7 @@
             </StackPanel>
         </Grid>
 
+        </Border>
         <!-- настройки воспроизведения -->
         <Popup x:Name="PlaySettings" PlacementTarget="{Binding ElementName=PlaySettingsBtn}" Placement="Top" StaysOpen="False"
                AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="-10" HorizontalOffset="-150">
@@ -119,17 +143,17 @@
         </Popup>
 
         <!-- ================= плеер -->
-        <Border Grid.Row="1" Grid.ColumnSpan="2" Height="92" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+        <Border Grid.Row="1" Grid.ColumnSpan="2" Height="98" Background="{StaticResource Bg}">
             <Grid Margin="18,0">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" MinWidth="240"/>
+                    <ColumnDefinition Width="*" MinWidth="190"/>
                     <ColumnDefinition Width="2*" MaxWidth="640"/>
-                    <ColumnDefinition Width="*" MinWidth="240"/>
+                    <ColumnDefinition Width="*" MinWidth="351"/>
                 </Grid.ColumnDefinitions>
 
                 <!-- трек -->
                 <DockPanel VerticalAlignment="Center">
-                    <Border x:Name="ArtBox" Width="58" Height="58" CornerRadius="10" Background="{StaticResource Panel2}" ClipToBounds="True">
+                    <Border x:Name="ArtBox" Width="64" Height="64" CornerRadius="10" Background="{StaticResource Panel2}" ClipToBounds="True">
                         <Grid>
                             <TextBlock Text="&#xEC4F;" FontFamily="{StaticResource Icons}" FontSize="20" Foreground="{StaticResource Fg3}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -159,8 +183,8 @@
                     <DockPanel Margin="0,4,0,0">
                         <TextBlock x:Name="PosText" DockPanel.Dock="Left" Width="44" FontSize="11" Foreground="{StaticResource Fg2}" VerticalAlignment="Center"/>
                         <TextBlock x:Name="DurText" DockPanel.Dock="Right" Width="44" FontSize="11" Foreground="{StaticResource Fg2}" TextAlignment="Right" VerticalAlignment="Center"/>
-                        <Slider x:Name="Progress" Style="{StaticResource Thin}" Minimum="0" Maximum="1"
-                                PreviewMouseLeftButtonDown="ProgressDown" PreviewMouseLeftButtonUp="ProgressUp"/>
+                        <Grid><local:WaveSeek x:Name="TrackWave" Height="22" IsHitTestVisible="False"/><Slider x:Name="Progress" Style="{StaticResource Thin}" Minimum="0" Maximum="1"
+                                PreviewMouseLeftButtonDown="ProgressDown" PreviewMouseLeftButtonUp="ProgressUp"/></Grid>
                     </DockPanel>
                 </StackPanel>
 
@@ -171,9 +195,10 @@
                     <Button x:Name="PlaySettingsBtn" Style="{StaticResource Icon}" Content="&#xE9E9;" ToolTip="Настройки воспроизведения" Click="PlaySettingsClick"/>
                     <Button x:Name="PipBtn" Style="{StaticResource Icon}" Content="&#xEE49;" ToolTip="Видео в картинку-в-картинке" Click="PipClick" Visibility="Collapsed"/>
                     <Button Style="{StaticResource Icon}" Content="&#xE7C4;" ToolTip="Настройки острова" Click="IslandClick"/>
+                    <Button Style="{StaticResource Icon}" Content="&#xE740;" ToolTip="На весь экран" Click="StageClick"/>
                     <TextBlock x:Name="VolIcon" Text="&#xE767;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Fg2}"
                                VerticalAlignment="Center" Margin="10,0,8,0"/>
-                    <Slider x:Name="Volume" Style="{StaticResource Thin}" Width="110" Minimum="0" Maximum="1" ValueChanged="VolumeChanged"/>
+                    <Slider x:Name="Volume" Style="{StaticResource Thin}" Width="86" Minimum="0" Maximum="1" ValueChanged="VolumeChanged"/>
                 </StackPanel>
             </Grid>
         </Border>

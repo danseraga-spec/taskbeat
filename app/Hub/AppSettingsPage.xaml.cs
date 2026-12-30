@@ -34,13 +34,20 @@ internal partial class AppSettingsPage : UserControl
 
     // ------------------------------------------------------------------ оформление
 
-    bool lookSync;
+    bool lookSync = true;
+    void OptionChecked(object sender,RoutedEventArgs e)
+    {
+        if (OptionPanels==null || sender is not RadioButton b || !int.TryParse(b.Tag?.ToString(),out int current)) return;
+        for(int i=0;i<OptionPanels.Children.Count;i++)
+            OptionPanels.Children[i].Visibility=i==current?Visibility.Visible:Visibility.Collapsed;
+        OptionScroll.ScrollToHome();
+    }
 
     void BuildLook()
     {
         lookSync = true;
         var s = SettingsStore.Current;
-        foreach (var (k, n) in new[] { ("dark", L.T("Тёмная")), ("light", L.T("Светлая")), ("system", L.T("Как в Windows")) })
+        foreach (var (k, n) in new[] { ("dark", "Classic"), ("winter", L.En ? "New Year" : "Новогодняя"), ("oled","OLED"), ("glass","Glass"), ("gaming","Gaming"), ("minimal","Minimal"), ("light", L.T("Светлая")), ("system", L.T("Как в Windows")) })
             ThemeBox.Items.Add(new ComboBoxItem { Content = n, Tag = k, IsSelected = s.Theme == k });
         foreach (var (k, n) in new[] { ("auto", L.T("Как в системе") + " / System"), ("ru", L.T("Русский")), ("en", "English") })
             LangBox.Items.Add(new ComboBoxItem { Content = n, Tag = k, IsSelected = s.Language == k });
@@ -58,6 +65,7 @@ internal partial class AppSettingsPage : UserControl
             b.Click += (_, _) =>
             {
                 SettingsStore.Current.AccentColor = hex;
+                PreviewTheme();
                 SettingsStore.Touch();
                 foreach (Button x in AccentPanel.Children) x.BorderThickness = new Thickness((string)x.Tag == hex ? 3 : 0);
                 RestartRow.Visibility = Visibility.Visible;
@@ -67,6 +75,7 @@ internal partial class AppSettingsPage : UserControl
         StripSlider.Value = s.StripThickness;
         StripValue.Text = $"{s.StripThickness}";
         StripAccent.IsChecked = s.StripColor == "accent";
+        PreviewTheme();
         lookSync = false;
     }
 
@@ -86,8 +95,24 @@ internal partial class AppSettingsPage : UserControl
     {
         if (lookSync || ThemeBox.SelectedItem is not ComboBoxItem { Tag: string k }) return;
         SettingsStore.Current.Theme = k;
+        PreviewTheme();
         SettingsStore.Save();
         RestartRow.Visibility = Visibility.Visible;
+    }
+
+    void PreviewTheme()
+    {
+        var theme=SettingsStore.Current.Theme;
+        ThemeArt.WinterPreview=theme=="winter";
+        ThemeArt.InvalidateVisual();
+        ThemeName.Text=(ThemeBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Classic";
+        var c=new System.Windows.Media.BrushConverter();
+        ThemeName.Foreground=theme=="light"?System.Windows.Media.Brushes.Black:System.Windows.Media.Brushes.White;
+        ThemeSample.Background=(System.Windows.Media.Brush)c.ConvertFromString(theme switch {
+            "winter"=>"#145450","gaming"=>"#292249","glass"=>"#293F56","light"=>"#F4F4F6",
+            "oled"=>"#000000","minimal"=>"#242424",_=>"#572E1D" })!;
+        try { AccentSample.Background=(System.Windows.Media.Brush)c.ConvertFromString(SettingsStore.Current.AccentColor)!; }
+        catch(FormatException) { }
     }
 
     void LangChanged(object s, SelectionChangedEventArgs e)

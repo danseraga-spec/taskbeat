@@ -5,6 +5,15 @@ static partial class L
     // Русский → английский. Ключ — строка ровно как в коде/разметке.
     static readonly Dictionary<string, string> En_ = new()
     {
+        ["Главная"] = "Home",
+        ["Мои подборки"] = "My collections",
+        ["Статистика"] = "Listening stats",
+        ["Звук"] = "Audio",
+        ["Студия острова"] = "Island studio",
+        ["Профили"] = "Profiles",
+        ["Диагностика"] = "Diagnostics",
+        ["На весь экран"] = "Full screen",
+        ["УПРАВЛЕНИЕ"] = "CONTROLS",
         ["Переносить на свободный монитор"] = "Move to an available monitor",
         ["Скрывать на всех мониторах"] = "Hide on all monitors",
         ["Оставлять пилюлю поверх окна"] = "Keep the pill over fullscreen apps",
@@ -38,8 +47,8 @@ static partial class L
         ["Shift + клавиша — это обычный ввод текста"] = "Shift + key is normal text input",
         ["Taskbeat для Windows"] = "Taskbeat for Windows",
         ["Taskbeat закрылся с ошибкой"] = "Taskbeat closed with an error",
-        [@"Taskbeat не собирает статистику. Разработчику уходит только то, что вы сами отправите кнопкой «Отзыв или баг» или отчётом о сбое. Для проверки обновлений Taskbeat обращается к GitHub. Ключ доступа VK хранится на этом компьютере в зашифрованном виде (Windows DPAPI), пароль не сохраняется. Настройки лежат в %APPDATA%\Taskbeat. Запросы уходят только в сервисы, которыми вы пользуетесь: VK, YouTube, SoundCloud, Яндекс Музыка, Spotify, а также Open-Meteo (погода) и LrcLib (тексты песен)."] =
-            @"Taskbeat collects no statistics. The developer only receives what you send yourself with “Feedback or bug” or a crash report. Taskbeat contacts GitHub to check for updates. Your VK access key is stored encrypted on this PC (Windows DPAPI); your password is never saved. Settings live in %APPDATA%\Taskbeat. Requests go only to the services you use: VK, YouTube, SoundCloud, Yandex Music, Spotify, plus Open-Meteo (weather) and LrcLib (lyrics).",
+        [@"Статистика прослушивания хранится на этом компьютере. Её можно отключить на странице «Статистика». Разработчику уходит только то, что вы сами отправите кнопкой «Отзыв или баг» или отчётом о сбое. Для проверки обновлений Taskbeat обращается к GitHub. Ключ доступа VK хранится на этом компьютере в зашифрованном виде (Windows DPAPI), пароль не сохраняется. Настройки лежат в %APPDATA%\Taskbeat. Запросы уходят только в сервисы, которыми вы пользуетесь: VK, YouTube, SoundCloud, Яндекс Музыка, Spotify, а также Open-Meteo (погода) и LrcLib (тексты песен)."] =
+            @"Listening stats stay on this computer and can be disabled on the Listening stats page. The developer only receives what you send yourself with “Feedback or bug” or a crash report. Taskbeat contacts GitHub to check for updates. Your VK access key is stored encrypted on this PC (Windows DPAPI); your password is never saved. Settings live in %APPDATA%\Taskbeat. Requests go only to the services you use: VK, YouTube, SoundCloud, Yandex Music, Spotify, plus Open-Meteo (weather) and LrcLib (lyrics).",
         ["Taskbeat обновлён до {0}"] = "Taskbeat updated to {0}",
         ["Taskbeat отдаёт системе неиспользуемую память, когда окно скрыто"] = "Taskbeat returns unused memory to the system while its window is hidden",
         ["Taskbeat удалён."] = "Taskbeat has been uninstalled.",

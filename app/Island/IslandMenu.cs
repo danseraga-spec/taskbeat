@@ -95,6 +95,8 @@ sealed class IslandMenu : Window
         list.Children.Add(timerPanel);
         Item("", L.T("Новое напоминание…"), () => host.OpenSettings(2));
         Item("", L.T("Настройки острова…"), () => host.OpenSettings());
+        Item("", L.En ? "Audio" : "Звук", () => AudioPage.OpenMenu());
+        Item("", L.En ? "Island studio" : "Конструктор острова", () => AppHost.ShowHub("studio"));
         Item("", L.T("Отзыв или баг…"), FeedbackWindow.Open);
         Sep();
         Toggle(L.T("Уходить в полоску в покое"), SettingsStore.Current.CollapseToStrip, on =>

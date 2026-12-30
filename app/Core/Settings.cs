@@ -150,7 +150,8 @@ public sealed class AppSettings
     public bool RepeatOne { get; set; }
     public bool StartMinimized { get; set; }
     public bool SuspendTabs { get; set; } = true;
-    public string LastPage { get; set; } = "vk:my";
+    public int CacheLimitMiB { get; set; } = 256;
+    public string LastPage { get; set; } = "home";
     /// <summary>Плавный переход между треками, секунды (0 — выключен).</summary>
     public int CrossfadeSec { get; set; }
     /// <summary>Источник текста песен: auto, vk, lrclib.</summary>

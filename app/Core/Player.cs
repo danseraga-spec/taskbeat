@@ -11,8 +11,8 @@ public sealed class Track
     public string Title { get; init; } = "";
     public string Artist { get; init; } = "";
     public string Url { get; set; } = "";
-    public string? Cover { get; init; }
-    public string? CoverBig { get; init; }
+    public string? Cover { get; set; }
+    public string? CoverBig { get; set; }
     public double Duration { get; init; }
     public string Source { get; init; } = "VK";
     public long OwnerId { get; init; }
@@ -52,6 +52,34 @@ sealed class Player : IDisposable
     bool fading, preparing, graphFailed;
     DateTime fadeStart;
     double fadeLen;
+    double? pending;
+    long savedAt;
+    readonly Dictionary<string, Track> library = [];
+    bool scanned;
+    Track? failedFade;
+    bool disposed;
+
+    async void IncludeLocalLibrary()
+    {
+        if (scanned || !Listening.Settings.Endless) return;
+        scanned = true;
+        try
+        {
+            var local = await Task.Run(() => LocalLibrary.ScanAsync());
+            if (!disposed) foreach (var t in local) library[t.Id] = t;
+        }
+        catch (Exception e) { Paths.Trace(e.Message); }
+    }
+
+    internal void Checkpoint()
+    {
+        if (disposed) return;
+        if (Current != null && pending == null) IncludeLocalLibrary();
+        savedAt = Environment.TickCount64;
+        Listening.Save(order, index, Position, false);
+    }
+
+    void Sample() => Listening.Sample(Current, Position, pending == null && IsPlaying);
 
     IDeck Deck => decks[cur];
     IDeck Other => decks[1 - cur];
@@ -60,8 +88,8 @@ sealed class Player : IDisposable
     public ObservableCollection<Track> Queue { get; } = [];
     public Track? Current { get; private set; }
     public bool IsPlaying => Deck.Playing;
-    public double Position => Deck.Position;
-    public double Duration => Deck.Duration;
+    public double Position => pending ?? Deck.Position;
+    public double Duration => Deck.Duration > 0 ? Deck.Duration : Current?.Duration ?? 0;
     public event Action? Changed;
     public event Action<string>? Error;
     public event Action? SleepChanged;
@@ -110,7 +138,7 @@ sealed class Player : IDisposable
         StopFade();
         Deck.Unload();
         SelectEngine();
-        if (Current != null && index >= 0) _ = LoadAsync(pos, was);
+        if (Current != null && index >= 0 && pending == null) _ = LoadAsync(pos, was);
     }
 
     /// <summary>Полосы поменялись — применяем на лету.</summary>
@@ -177,13 +205,22 @@ sealed class Player : IDisposable
             double pos = Position;
             bool was = IsPlaying;
             graph.Reset();
-            if (EqActive && Current != null) _ = LoadAsync(pos, was);
+            if (EqActive && Current != null && pending == null) _ = LoadAsync(pos, was);
         });
         decks = mp;
         tick = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromMilliseconds(200) };
         tick.Tick += (_, _) => OnTick();
         SelectEngine();
         Deck.Gain = Volume;
+        if (Listening.Init() is { } state)
+        {
+            order = [.. state.Order];
+            foreach (var t in order) Queue.Add(t);
+            index = state.Index;
+            Current = order[index];
+            pending = state.Position;
+        }
+        QueueChanged += Checkpoint;
         Perf.Changed += () => ui.InvokeAsync(EqChanged); // игровой режим может выключать эквалайзер
     }
 
@@ -191,19 +228,23 @@ sealed class Player : IDisposable
     {
         d.Ended += s => ui.InvokeAsync(() =>
         {
-            if (s != Deck) return; // закончилась уходящая дека во время перехода
+            if (disposed || s != Deck || pending != null) return;
+            Sample();
             if (SleepAfterTrack) { SleepNow(); return; }
             if (RepeatOne) Seek(0); else Next();
         });
         d.Failed += (s, msg) => ui.InvokeAsync(() =>
         {
-            if (s != Deck) return;
+            if (disposed || s != Deck) return;
             Error?.Invoke(L.T("Не удалось воспроизвести: ") + msg);
+            if (pending != null) { loadVersion++; s.Unload(); return; }
             Next();
         });
         d.StateChanged += s => ui.InvokeAsync(() =>
         {
-            if (s != Deck) return;
+            if (disposed || s != Deck) return;
+            Sample();
+            if (!IsPlaying) Checkpoint();
             UpdateTick();
             PushSmtc();
             Changed?.Invoke();
@@ -217,8 +258,12 @@ sealed class Player : IDisposable
 
     public void Play(IEnumerable<Track> tracks, Track start)
     {
+        var playable = tracks.Where(t => t.Playable).ToList();
+        if (playable.Count == 0) return;
+        foreach (var t in Queue) library[t.Id] = t;
+        foreach (var t in playable) library[t.Id] = t;
         Queue.Clear();
-        foreach (var t in tracks.Where(t => t.Playable)) Queue.Add(t);
+        foreach (var t in playable) Queue.Add(t);
         RebuildOrder(start);
         StopFade();
         _ = LoadAsync();
@@ -243,6 +288,22 @@ sealed class Player : IDisposable
 
     async Task<MediaSource?> CreateSourceAsync(Track t, int ver)
     {
+        if (!t.Playable && t.Source == "VK" && t.AudioId != 0)
+        {
+            var fresh = await AppHost.Vk.ByIdAsync([t]);
+            if (ver != loadVersion) return null;
+            if (fresh.FirstOrDefault(x => x.Id == t.Id) is { } source)
+            {
+                t.Url = source.Url;
+                t.Cover = source.Cover;
+                t.CoverBig = source.CoverBig;
+            }
+        }
+        if (!t.Playable)
+        {
+            Error?.Invoke(L.En ? "Track unavailable" : "Трек недоступен");
+            return null;
+        }
         var uri = new Uri(t.Url);
         if (!t.Url.Contains(".m3u8", StringComparison.OrdinalIgnoreCase)) return MediaSource.CreateFromUri(uri);
         var r = await AdaptiveMediaSource.CreateFromUriAsync(uri);
@@ -279,21 +340,41 @@ sealed class Player : IDisposable
         if (index < 0 || index >= order.Count) return;
         int ver = ++loadVersion;
         var t = order[index];
+        failedFade = null;
+        IncludeLocalLibrary();
+        Sample();
+        Listening.Sample(null, 0, false);
+        if (Deck.Loaded) Deck.Unload();
+        pending = startAt;
         Current = t;
-        History.Add(t);
+        Checkpoint();
         if (EqActive) smtc.Enabled = true;
         Changed?.Invoke();
         try
         {
             if (await LoadIntoAsync(Deck, t, ver) is not { } d || ver != loadVersion) return;
             d.Gain = Volume;
-            if (startAt > 0) d.Seek(startAt);
+            // MediaPlayer принимает перемотку после открытия источника.
+            if (pending > 0 && d is MpDeck m)
+            {
+                for (int i = 0; i < 200 && m.Duration <= 0; i++)
+                {
+                    await Task.Delay(50);
+                    if (ver != loadVersion) return;
+                }
+            }
+            if (pending is > 0) d.Seek(pending.Value);
+            pending = null;
+            History.Add(t);
             if (EqActive) smtc.Show(t);
             if (play) d.Play();
+            Sample();
+            Changed?.Invoke();
             PushSmtc();
         }
         catch (Exception ex)
         {
+            if (ver != loadVersion) return;
             Program.Log(ex);
             Error?.Invoke(L.T("Ошибка воспроизведения"));
         }
@@ -303,12 +384,15 @@ sealed class Player : IDisposable
 
     void UpdateTick()
     {
-        bool need = fading || (IsPlaying && (Crossfade > 0 || SleepAt != null));
+        bool need = fading || IsPlaying;
+        tick.Interval = TimeSpan.FromMilliseconds(fading || Crossfade > 0 || SleepAt != null ? 200 : 1000);
         if (need != tick.IsEnabled) tick.IsEnabled = need;
     }
 
     void OnTick()
     {
+        Sample();
+        if (Environment.TickCount64 - savedAt >= 15000) Checkpoint();
         if (preparing) return;
         if (SleepAt is { } at && DateTime.Now >= at.AddSeconds(-6))
         {
@@ -328,7 +412,8 @@ sealed class Player : IDisposable
         }
 
         int cf = Crossfade;
-        if (cf <= 0 || RepeatOne || SleepAfterTrack || order.Count < 2 || !IsPlaying) return;
+        if (cf <= 0 || RepeatOne || SleepAfterTrack || !IsPlaying ||
+            (order.Count < 2 && !Listening.Settings.Endless)) return;
         double dur = Duration, pos = Position;
         if (dur < cf * 3 || double.IsNaN(dur)) return;
         if (dur - pos <= cf) _ = StartCrossfadeAsync(cf, dur - pos);
@@ -336,17 +421,20 @@ sealed class Player : IDisposable
 
     async Task StartCrossfadeAsync(int cf, double remaining)
     {
-        if (fading || preparing) return;
+        if (fading || preparing || failedFade == Current) return;
         int next = NextIndex(index);
-        if (next < 0) return;
+        if (next < 0 || next == index) return;
         preparing = true;
+        failedFade = Current;
         int ver = ++loadVersion;
         var t = order[next];
         try
         {
             var incoming = Other;
             var loaded = await LoadIntoAsync(incoming, t, ver);
-            if (loaded != incoming || ver != loadVersion || incoming != Other) { preparing = false; return; }
+            if (loaded != incoming || ver != loadVersion || incoming != Other || !IsPlaying ||
+                next >= order.Count || order[next] != t) { preparing = false; return; }
+            Sample();
             incoming.Gain = 0;
             incoming.Play();
 
@@ -357,6 +445,9 @@ sealed class Player : IDisposable
             if (EqActive) smtc.Show(t);
             index = next;
             Current = t;
+            failedFade = null;
+            Sample();
+            Checkpoint();
             History.Add(t);
             fadeStart = DateTime.Now;
             fadeLen = Math.Max(1, Math.Min(cf, remaining));
@@ -390,6 +481,15 @@ sealed class Player : IDisposable
         for (int step = 1; step <= order.Count; step++)
         {
             int i = (from + step) % order.Count;
+            if (i == 0 && Listening.Settings.Endless &&
+                Listening.Similar(order, library.Values) is { } pick)
+            {
+                var added = History.Snapshot(pick);
+                order.Add(added);
+                Queue.Add(added);
+                QueueChanged?.Invoke();
+                return order.Count - 1;
+            }
             if (!bad.Contains(order[i].Id)) return i;
         }
         return -1;
@@ -398,7 +498,8 @@ sealed class Player : IDisposable
     public void Toggle()
     {
         if (Current == null) return;
-        if (IsPlaying) { Deck.Pause(); StopFade(); }
+        if (pending != null) _ = LoadAsync(pending.Value);
+        else if (IsPlaying) { Sample(); Deck.Pause(); StopFade(); }
         else if (Deck.Loaded) Deck.Play();
         else _ = LoadAsync();
         PushSmtc();
@@ -425,6 +526,16 @@ sealed class Player : IDisposable
 
     public void Seek(double seconds)
     {
+        if (!double.IsFinite(seconds)) return;
+        if (pending != null)
+        {
+            pending = Math.Max(0, seconds);
+            Checkpoint();
+            Changed?.Invoke();
+            return;
+        }
+        Sample();
+        Listening.Sample(null, 0, false);
         StopFade();
         Deck.Seek(seconds);
         PushSmtc();
@@ -435,6 +546,9 @@ sealed class Player : IDisposable
     {
         if (!t.Playable) return;
         if (Current == null) { Play([t], t); return; }
+        if (t == Current) return;
+        int old = order.IndexOf(t);
+        if (old >= 0 && old < index) index--;
         order.Remove(t);
         order.Insert(Math.Min(index + 1, order.Count), t);
         if (!Queue.Contains(t)) Queue.Add(t);
@@ -507,6 +621,10 @@ sealed class Player : IDisposable
     public void Dispose()
     {
         tick.Stop();
+        disposed = true;
+        loadVersion++;
+        Sample();
+        Listening.Save(order, index, Position, true);
         foreach (var d in mp) d.Dispose();
         foreach (var d in gd) d.Dispose();
         graph.Dispose();

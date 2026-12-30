@@ -11,6 +11,10 @@ namespace CoolPlayer;
 /// </summary>
 static class Notifications
 {
+    internal sealed record Entry(DateTimeOffset Time, string Title, string Body);
+    internal static readonly List<Entry> History = [];
+    internal static event Action? Changed;
+    internal static void Clear() { History.Clear(); Changed?.Invoke(); }
     static UserNotificationListener? listener;
     static readonly HashSet<uint> seen = [];
     static DispatcherTimer? timer;
@@ -48,6 +52,7 @@ static class Notifications
     public static void Stop()
     {
         timer?.Stop();
+        SettingsStore.Changed -= BannerGuard.Apply;
         BannerGuard.Restore();
     }
 
@@ -71,6 +76,7 @@ static class Notifications
             foreach (var n in fresh)
                 try { BannerGuard.Seen(n.AppInfo?.AppUserModelId ?? ""); } catch { }
             // если пришло сразу несколько — показываем самое свежее
+            int added = 0;
             foreach (var n in fresh.OrderByDescending(x => x.CreationTime))
             {
                 string app = "";
@@ -83,9 +89,11 @@ static class Notifications
                 body = body.Replace('\n', ' ').Replace('\r', ' ');
                 if (app.Length > 0 && title.Length > 0 && !title.Equals(app, StringComparison.OrdinalIgnoreCase))
                     title = $"{app} · {title}";
-                host.ShowNotification(app, title, body);
-                break;
+                History.Insert(added++, new(n.CreationTime, title.Length > 0 ? title : app, body));
+                if (added == 1 && !Profiles.MuteNotifications) host.ShowNotification(app, title, body);
             }
+            if (History.Count > 40) History.RemoveRange(40, History.Count - 40);
+            if (added > 0) Changed?.Invoke();
         }
         catch (Exception ex) { Paths.Trace("уведомления: " + ex.Message); }
         finally { busy = false; }

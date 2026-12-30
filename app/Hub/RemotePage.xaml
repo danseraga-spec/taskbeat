@@ -8,6 +8,7 @@
                        Text="Всё, что сейчас играет в Windows: приложения Spotify и Яндекс Музыки, браузеры, плееры. Управляйте ими отсюда или с острова — без переключения окон."/>
 
             <WrapPanel Margin="0,0,0,22">
+                <Button x:Name="Source" Style="{StaticResource Pill}" Click="ChooseSource" Margin="0,0,10,0"/>
                 <Button Style="{StaticResource Pill}" Click="OpenSpotify" Margin="0,0,10,0">
                     <StackPanel Orientation="Horizontal">
                         <Ellipse Width="10" Height="10" Fill="#1ED760" Margin="0,0,8,0"/>
@@ -44,6 +45,7 @@
                                     <TextBlock Text="{Binding Artist}" FontSize="12.5" Foreground="{StaticResource Fg2}" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Style="{StaticResource Icon}" Content="{Binding PinGlyph}" ToolTip="{Binding PinTip}" Click="PinClick" Margin="0,0,8,0"/>
                                     <Button Style="{StaticResource Icon}" Content="&#xE892;" Click="PrevClick"/>
                                     <Button Style="{StaticResource PlayBtn}" Content="{Binding PlayGlyph}" Click="ToggleClick" Margin="6,0"/>
                                     <Button Style="{StaticResource Icon}" Content="&#xE893;" Click="NextClick"/>

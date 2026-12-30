@@ -37,14 +37,7 @@ static class History
         items ??= Load();
         // повтор того же трека подряд (перемотка, повтор) не пишем
         if (items.Count > 0 && items[0].Track.Id == t.Id && (DateTime.Now - items[0].Played).TotalMinutes < 10) return;
-        // ссылка VK живёт несколько часов — не храним; локальные файлы храним путь
-        var copy = new Track
-        {
-            Id = t.Id, Title = t.Title, Artist = t.Artist, Cover = t.Cover, CoverBig = t.CoverBig, Duration = t.Duration,
-            Source = t.Source, OwnerId = t.OwnerId, AudioId = t.AudioId, AccessKey = t.AccessKey,
-            AlbumId = t.AlbumId, AlbumOwnerId = t.AlbumOwnerId, AlbumAccessKey = t.AlbumAccessKey, AlbumTitle = t.AlbumTitle,
-            HasLyrics = t.HasLyrics, Url = t.Source == "Local" ? t.Url : "",
-        };
+        var copy = Snapshot(t, true);
         lock (gate)
         {
             items.Insert(0, new Entry { Track = copy, Played = DateTime.Now });
@@ -54,6 +47,18 @@ static class History
         saveTimer ??= new System.Threading.Timer(_ => Save());
         saveTimer.Change(3000, Timeout.Infinite);
     }
+
+    // ссылка VK живёт несколько часов — не храним; локальные файлы храним путь
+    internal static Track Snapshot(Track t) => Snapshot(t, t.Source == "Local");
+
+    static Track Snapshot(Track t, bool keepCover) => new()
+    {
+        Id = t.Id, Title = t.Title, Artist = t.Artist, Duration = t.Duration,
+        Cover = keepCover ? t.Cover : null, CoverBig = keepCover ? t.CoverBig : null,
+        Source = t.Source, OwnerId = t.OwnerId, AudioId = t.AudioId, AccessKey = t.AccessKey,
+        AlbumId = t.AlbumId, AlbumOwnerId = t.AlbumOwnerId, AlbumAccessKey = t.AlbumAccessKey, AlbumTitle = t.AlbumTitle,
+        HasLyrics = t.HasLyrics, Url = LocalLibrary.PathOf(t) != null ? t.Url : "",
+    };
 
     public static void Clear()
     {

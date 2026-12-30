@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
 using System.Net.Http;
 using System.Text.Json;
 using System.Windows.Threading;
@@ -18,7 +16,7 @@ static class Updater
     static readonly HttpClient Http = CreateHttp();
     static DispatcherTimer? timer;
 
-    public sealed record Release(Version Version, string Tag, string Notes, string ZipUrl, long Size, string Page);
+    public sealed record Release(Version Version, string Tag, string Notes, string ZipUrl, long Size, string Page, string? Digest = null);
 
     public static Version Current { get; } = typeof(Updater).Assembly.GetName().Version is { } v ? new Version(v.Major, v.Minor, Math.Max(0, v.Build)) : new Version(1, 0, 0);
     public static Release? Available { get; private set; }
@@ -36,7 +34,6 @@ static class Updater
 
     public static void Start()
     {
-        CleanupOld();
         timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(40) };
         timer.Tick += async (_, _) =>
         {
@@ -60,17 +57,22 @@ static class Updater
             ver = new Version(ver.Major, ver.Minor, Math.Max(0, ver.Build));
             string zip = "", page = r.TryGetProperty("html_url", out var hu) ? hu.GetString() ?? ReleasesPage : ReleasesPage;
             long size = 0;
+            string? digest = null;
             foreach (var a in r.GetProperty("assets").EnumerateArray())
             {
                 string name = a.GetProperty("name").GetString() ?? "";
                 if (name.EndsWith("win-x64.zip", StringComparison.OrdinalIgnoreCase))
                 {
                     zip = a.GetProperty("browser_download_url").GetString() ?? "";
+                    digest = a.TryGetProperty("digest", out var d) ? d.GetString() : null;
                     size = a.GetProperty("size").GetInt64();
                 }
             }
             string notes = r.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "";
-            Available = ver > Current && zip.Length > 0 ? new Release(ver, tag, notes, zip, size, page) : null;
+            var preview = typeof(Updater).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+                .OfType<System.Reflection.AssemblyInformationalVersionAttribute>()
+                .Any(a=>a.InformationalVersion.Split('+')[0].Contains('-'));
+            Available = (ver > Current || (preview && ver == Current)) && zip.Length > 0 ? new Release(ver, tag, notes, zip, size, page, digest) : null;
             Changed?.Invoke();
             if (Available != null && notify && SettingsStore.Current.SkippedVersion != Available.Tag)
             {
@@ -90,17 +92,21 @@ static class Updater
     public static async Task<string?> InstallAsync()
     {
         if (Available is not { } rel || Busy) return null;
+        string? staging = null;
         Busy = true;
         Progress = 0;
         Changed?.Invoke();
         try
         {
-            string root = Path.Combine(Path.GetTempPath(), "Taskbeat-update");
-            if (Directory.Exists(root)) Directory.Delete(root, true);
+            if (!MaintenanceUpdate.ValidDigest(rel.Digest))
+                throw new IOException(L.En ? "GitHub supplied no SHA-256 digest." : "GitHub не предоставил SHA-256.");
+            string root = Path.Combine(AppContext.BaseDirectory, ".update-" + Guid.NewGuid().ToString("N"));
+            staging = root;
             Directory.CreateDirectory(root);
             string zipPath = Path.Combine(root, "update.zip"), dir = Path.Combine(root, "new");
 
-            using (var resp = await Http.GetAsync(rel.ZipUrl, HttpCompletionOption.ResponseHeadersRead))
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+            using (var resp = await Http.GetAsync(rel.ZipUrl, HttpCompletionOption.ResponseHeadersRead, timeout.Token))
             {
                 resp.EnsureSuccessStatusCode();
                 long total = resp.Content.Headers.ContentLength ?? rel.Size;
@@ -109,29 +115,17 @@ static class Updater
                 var buf = new byte[81920];
                 long done = 0;
                 int n;
-                while ((n = await src.ReadAsync(buf)) > 0)
+                while ((n = await src.ReadAsync(buf, timeout.Token)) > 0)
                 {
+                    if (done + n > rel.Size) throw new InvalidDataException();
                     await dst.WriteAsync(buf.AsMemory(0, n));
                     done += n;
                     if (total > 0) { Progress = done / (double)total; Changed?.Invoke(); }
                 }
             }
-            if (rel.Size > 0 && new FileInfo(zipPath).Length != rel.Size) throw new IOException("размер архива не совпадает");
-
-            await Task.Run(() => ZipFile.ExtractToDirectory(zipPath, dir));
-            // архив может содержать файлы в корне или в одной вложенной папке
-            if (!File.Exists(Path.Combine(dir, "Taskbeat.exe")) && Directory.GetDirectories(dir) is [var only] && File.Exists(Path.Combine(only, "Taskbeat.exe")))
-                dir = only;
-            if (!File.Exists(Path.Combine(dir, "Taskbeat.exe"))) throw new IOException("в архиве нет Taskbeat.exe");
-
-            string target = AppContext.BaseDirectory.TrimEnd('\\');
-            string script = Path.Combine(root, "apply.cmd");
-            File.WriteAllText(script,
-                "@echo off\r\n" +
-                $"for /l %%i in (1,1,30) do (tasklist /fi \"PID eq {Environment.ProcessId}\" | find \"{Environment.ProcessId}\" >nul && timeout /t 1 /nobreak >nul)\r\n" +
-                $"robocopy \"{dir}\" \"{target}\" /E /R:3 /W:1 /NFL /NDL /NJH /NJS /NP >nul\r\n" +
-                $"start \"\" \"{Path.Combine(target, "Taskbeat.exe")}\" --updated\r\n");
-            Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{script}\"") { WindowStyle = ProcessWindowStyle.Hidden, CreateNoWindow = true, UseShellExecute = false });
+            await Task.Run(() => MaintenanceUpdate.Unpack(zipPath, dir, rel.Size, rel.Digest!));
+            await Task.Run(() => MaintenanceUpdate.Launch(root));
+            staging = null;
             Paths.Trace($"обновление до {rel.Tag}: файлы подготовлены, перезапуск");
             AppHost.Exit();
             return null;
@@ -143,15 +137,10 @@ static class Updater
             Changed?.Invoke();
             return L.T("Не удалось обновиться") + ": " + ex.Message;
         }
-    }
-
-    static void CleanupOld()
-    {
-        try
+        finally
         {
-            string root = Path.Combine(Path.GetTempPath(), "Taskbeat-update");
-            if (Directory.Exists(root) && Directory.GetLastWriteTime(root) < DateTime.Now.AddMinutes(-5)) Directory.Delete(root, true);
+            if (staging != null)
+                try { Directory.Delete(staging, true); } catch { }
         }
-        catch { }
     }
 }

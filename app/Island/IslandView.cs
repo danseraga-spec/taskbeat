@@ -38,7 +38,7 @@ sealed class Spring(double v)
 /// полоску на верхнем крае панели (или остаётся пилюлей — по настройке); раскрывается
 /// вверх, над панелью. Перерисовка только пока что-то движется.
 /// </summary>
-sealed class IslandView : FrameworkElement
+sealed partial class IslandView : FrameworkElement
 {
     static readonly FontFamily Font = new("Segoe UI Variable Display, Segoe UI");
     static readonly FontFamily Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets");
@@ -99,10 +99,10 @@ sealed class IslandView : FrameworkElement
     Color accent = Color.FromRgb(235, 235, 240);
     Brush accentBrush = White;
 
-    MediaState M => media.State;
+    MediaState M => sample ?? media.State;
     static AppSettings S => SettingsStore.Current;
 
-    public IslandView(IslandWindow host, MediaService media, WeatherService weather, Scheduler scheduler)
+    public IslandView(IslandWindow host, MediaService media, WeatherService weather, Scheduler scheduler, IslandDesign? preview = null)
     {
         this.host = host;
         this.media = media;
@@ -120,11 +120,21 @@ sealed class IslandView : FrameworkElement
         activityTimer = new DispatcherTimer();
         activityTimer.Tick += (_, _) => { activityTimer.Stop(); activity = null; Retarget(); };
 
+        settingsChanged = () => { textCache.Clear(); UpdateAccent(); Retarget(); };
+        if (preview != null)
+        {
+            demo = preview;
+            sample = new MediaState { Has = true, Playing = true, Title = L.En ? "Northern lights" : "Северное сияние", Artist = "Taskbeat", Pos = 62, Dur = 215, Art = media.State.Art, Accent = media.State.Accent };
+            IsHitTestVisible = false;
+            hidden = true;
+            IsVisibleChanged += (_, _) => SetHidden(!IsVisible);
+            return;
+        }
+        Notifications.Changed += HistoryChanged;
         media.Changed += OnMedia;
         weather.Changed += Retarget;
         scheduler.MinuteTick += Retarget;
         scheduler.ReminderDue += OnReminder;
-        settingsChanged = () => { textCache.Clear(); UpdateAccent(); Retarget(); };
         SettingsStore.Changed += settingsChanged;
         AppHost.Web.PipStateChanged += InvalidateVisual;
         Perf.Changed += Retarget;
@@ -136,6 +146,9 @@ sealed class IslandView : FrameworkElement
     /// <summary>Отписка от событий — для закрытых окон на дополнительных мониторах.</summary>
     public void Detach()
     {
+        clickTimer?.Stop();
+        peekTimer?.Stop();
+        Notifications.Changed -= HistoryChanged;
         media.Changed -= OnMedia;
         weather.Changed -= Retarget;
         scheduler.MinuteTick -= Retarget;
@@ -153,6 +166,7 @@ sealed class IslandView : FrameworkElement
 
     Mode CompactMode(bool ignoreYield = false)
     {
+        if (demo != null) return Mode.Media;
         // второй монитор в обычном режиме — только полоска; пока остров на другом мониторе — и её нет
         if ((yielded && !ignoreYield) || !host.IsMain) return Mode.Strip;
         if (activity != null) return Mode.Activity;
@@ -177,6 +191,7 @@ sealed class IslandView : FrameworkElement
     Mode CurrentMode()
     {
         if (alert != null) return Mode.Alert;
+        if (expanded && history) return Mode.ExpMedia;
         if (expanded) return M.Has && M.Playing ? Mode.ExpMedia : Mode.ExpIdle;
         return CompactMode();
     }
@@ -187,10 +202,10 @@ sealed class IslandView : FrameworkElement
         double mid = TaskbarHeight / 2;
         return m switch
         {
-            Mode.Media => Live.PillLyrics.Line != null ? (400, 32, mid) : (200, 32, mid),
+            Mode.Media => (Lyrics != null ? Math.Max(400, D.Width) : D.Width, D.Height, Math.Max(mid, D.Height / 2d)),
             Mode.Activity => activity?.Kind switch { "track" => (360, 32, mid), "notif" => (400, 46, mid), "volume" => (300, 32, mid), _ => (286, 32, mid) },
             Mode.Live => (300, 32, mid),
-            Mode.Info => (InfoWidth(), 32, mid),
+            Mode.Info => (Math.Max(InfoWidth(), D.Width), D.Height, Math.Max(mid, D.Height / 2d)),
             Mode.ExpMedia => (424, 190, 6 + 95),
             Mode.ExpIdle => M.Has ? (384, 164, 6 + 82) : (384, 118, 6 + 59),
             Mode.Alert => (384, 128, 6 + 64),
@@ -216,12 +231,12 @@ sealed class IslandView : FrameworkElement
     /// <summary>Сменилась роль окна (второй монитор стал главным на время полноэкранного режима на основном).</summary>
     public void RoleChanged()
     {
-        if (!host.IsMain) activity = null;
+        if (!host.IsMain || (Profiles.MuteNotifications && activity?.Kind != "volume")) activity = null;
         Retarget();
     }
 
     static double StripH => Math.Clamp(S.StripThickness, 3, 8); // толщина полоски в покое
-    double StripWidth => S.StripFullWidth ? W + 2 * Math.Abs(S.OffsetX) + 10 : 200;
+    double StripWidth => S.StripFullWidth ? W + 2 * Math.Abs(S.OffsetX) + 10 : D.Width;
 
     Mode lastMode = Mode.Strip;
 
@@ -237,18 +252,21 @@ sealed class IslandView : FrameworkElement
 
     void Retarget()
     {
+        if (!expanded) history = false;
         var mode = CurrentMode();
         bool big = mode != Mode.Strip; // любой остров (пилюля, уведомление, карточка) — другие мониторы прячут полоску
-        if (big != isBig) { isBig = big; host.ReportBig(); }
+        if (demo == null && big != isBig) { isBig = big; host.ReportBig(); }
         bool fromStrip = lastMode == Mode.Strip && mode != Mode.Strip;
         bool toStrip = lastMode != Mode.Strip && mode == Mode.Strip;
         lastMode = mode;
         var (w, h, b) = TargetFor(mode);
-        if (h > 40) host.SetTall(true);
+        if (demo == null && h >= 40) host.SetTall(true);
         pending = null;
 
-        if (Perf.NoIslandAnim)
+        if (Still)
         {
+            oldArt = null;
+            glowStart = artStart = -10;
             // игровой режим: без анимации — сразу в конечное состояние, ни одного лишнего кадра
             sw.Value = sw.Target = w; sh.Value = sh.Target = h; sb.Value = sb.Target = b;
             sw.Velocity = sh.Velocity = sb.Velocity = 0;
@@ -288,18 +306,18 @@ sealed class IslandView : FrameworkElement
         bool ready = pendingByWidth
             ? Math.Abs(sw.Value - sw.Target) < Math.Max(14, sw.Target * 0.1)
             : Math.Abs(sh.Value - sh.Target) < 1.5 && Math.Abs(sb.Value - sb.Target) < 2;
-        ready |= clock.Elapsed.TotalSeconds - pendingSince > 0.6; // страховка: фаза не должна зависнуть
+        ready |= clock.Elapsed.TotalSeconds - pendingSince > 0.6 / Speed;
         if (!ready) return;
         pending = null;
         sw.Target = p.w;
         sh.Target = p.h;
         sb.Target = p.b;
-        if (pendingByWidth) glowStart = clock.Elapsed.TotalSeconds + 0.12;
+        if (pendingByWidth) glowStart = clock.Elapsed.TotalSeconds + 0.12 / Speed;
     }
 
-    bool Glowing => !Perf.NoIslandAnim && clock.Elapsed.TotalSeconds - glowStart < GlowLen;
+    bool Glowing => D.Glow && !Still && clock.Elapsed.TotalSeconds - glowStart < GlowLen / Speed;
 
-    bool Animating => !(sw.Settled && sh.Settled && sb.Settled) || pending != null || Glowing;
+    bool Animating => !(sw.Settled && sh.Settled && sb.Settled) || pending != null || Glowing || ArtProgress < 1;
 
     void UpdateTicking()
     {
@@ -315,12 +333,12 @@ sealed class IslandView : FrameworkElement
             CompositionTarget.Rendering -= OnFrame;
             renderingHooked = false;
         }
-        if (!anim && sh.Value < 40) host.SetTall(false);
+        if (demo == null && !anim && sh.Value < 40) host.SetTall(false);
 
         var m = CurrentMode();
         bool eq = !hidden && !anim && M.Playing &&
                   (m is Mode.Media or Mode.ExpMedia || (m == Mode.Activity && activity?.Kind == "track"));
-        eqTimer.IsEnabled = eq && !Perf.NoIslandEq; // в игровом режиме эквалайзер замирает — 0 перерисовок
+        eqTimer.IsEnabled = eq && !Perf.NoIslandEq && !Still && !history;
         // секундный тик нужен только для прогресса трека на виду
         slowTimer.IsEnabled = !hidden && !anim && !eq && M.Playing && (m == Mode.Strip && S.StripProgress);
     }
@@ -331,7 +349,15 @@ sealed class IslandView : FrameworkElement
         double dt = Math.Min(now - lastFrame, 1 / 30.0);
         lastFrame = now;
         if (dt <= 0) return;
-        if (pending != null && pendingByWidth)
+        dt *= Speed;
+        if (ArtProgress >= 1) oldArt = null;
+        if (D.Motion == 1)
+        {
+            sw.Step(dt, 300, 1);
+            sh.Step(dt, 300, 1);
+            sb.Step(dt, 300, 1);
+        }
+        else if (pending != null && pendingByWidth)
         {
             // стягивание полоски — быстрое и без перелёта
             sw.Step(dt, 320, 0.95);
@@ -354,11 +380,13 @@ sealed class IslandView : FrameworkElement
         if (on && (suppressed || menuOpen || alert != null)) return;
         if (expanded == on) return;
         expanded = on;
+        if (!on) history = false;
         Retarget();
     }
 
     public void ShowActivity(ActivityInfo a, double seconds)
     {
+        if (Profiles.MuteNotifications && a.Kind != "volume") return;
         activity = a;
         activityTimer.Stop();
         activityTimer.Interval = TimeSpan.FromSeconds(seconds);
@@ -420,8 +448,9 @@ sealed class IslandView : FrameworkElement
     public void SetHidden(bool h)
     {
         hidden = h;
+        if (h) { clickTimer?.Stop(); history = false; }
         if (h && isBig) { isBig = false; host.ReportBig(); }
-        if (h) expanded = false;
+        if (h && demo == null) expanded = false;
         UpdateTicking();
         if (!h) Retarget();
     }
@@ -442,8 +471,9 @@ sealed class IslandView : FrameworkElement
 
     void OnMedia(bool trackChanged)
     {
+        ChangeArt();
         UpdateAccent();
-        if (trackChanged && S.TrackPeek && M.Playing && !expanded && alert == null && !hidden && host.IsMain)
+        if (trackChanged && !Profiles.MuteNotifications && S.TrackPeek && M.Playing && !expanded && alert == null && !hidden && host.IsMain)
         {
             string text = string.IsNullOrEmpty(M.Artist) ? M.Title : $"{M.Title} — {M.Artist}";
             ShowActivity(new ActivityInfo("track", text, "", accent), 3.2);
@@ -525,6 +555,12 @@ sealed class IslandView : FrameworkElement
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
         e.Handled = true;
+        if (history && expanded) { Page(e.Delta > 0 ? -1 : 1); return; }
+        if (D.Wheel != "volume")
+        {
+            Run(D.Wheel == "tracks" ? (e.Delta > 0 ? "prev" : "next") : D.Wheel);
+            return;
+        }
         float v = Live.SystemVolume + (e.Delta > 0 ? 0.02f : -0.02f) * Math.Max(1, Math.Abs(e.Delta) / 120);
         Live.SystemVolume = Math.Clamp(v, 0, 1);
         if (expanded) InvalidateVisual();
@@ -535,7 +571,7 @@ sealed class IslandView : FrameworkElement
     {
         if (draggingVol) { SetVolFrom(Pos(e)); return; }
         leaveTimer.Stop();
-        if (expanded || hoverTimer.IsEnabled || suppressed || alert != null) return;
+        if (expanded || hoverTimer.IsEnabled || suppressed || alert != null || clickTimer?.IsEnabled == true || e.LeftButton == MouseButtonState.Pressed) return;
         bool onStrip = sh.Value < 8;
         hoverTimer.Interval = TimeSpan.FromMilliseconds(onStrip ? 420 : 160);
         hoverTimer.Start();
@@ -550,6 +586,7 @@ sealed class IslandView : FrameworkElement
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
+        if (skipUp) { skipUp = false; return; }
         var p = Pos(e);
         if (draggingVol)
         {
@@ -566,6 +603,7 @@ sealed class IslandView : FrameworkElement
                 case "done": CloseAlert(true); break;
                 case "snooze": CloseAlert(false); break;
                 case "settings": host.OpenSettings(); break;
+                case "history": case "back": case "older": case "newer": case "clear": case "audio": Run(name); break;
                 case "pip": if (AppHost.Web.InPip) AppHost.Web.ExitPip(true); else AppHost.Web.EnterPip(); break;
                 case "hub": AppHost.ShowHub(); break;
                 case "mute": Live.ToggleMute(); InvalidateVisual(); break;
@@ -574,19 +612,23 @@ sealed class IslandView : FrameworkElement
             return;
         }
         if (alert != null) return;
-        if (!expanded)
-        {
-            hoverTimer.Stop();
-            SetExpanded(true);
-            return;
-        }
         if (seekRect.Contains(p) && M.Dur > 0)
             media.Seek(Math.Clamp((p.X - seekRect.X) / seekRect.Width, 0, 1) * M.Dur);
+        else SingleClick();
     }
 
     // двойной клик по раскрытому острову (мимо кнопок и полосы перемотки) — открыть сам плеер
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
+        hoverTimer.Stop();
+        skipUp = false;
+        if (e.ClickCount == 2 && clickTimer?.IsEnabled == true)
+        {
+            clickTimer.Stop();
+            skipUp = true;
+            Run(D.Double);
+            return;
+        }
         if (expanded && alert == null && e.ClickCount == 1 && volRect.Contains(Pos(e)))
         {
             draggingVol = true;
@@ -595,12 +637,6 @@ sealed class IslandView : FrameworkElement
             e.Handled = true;
             return;
         }
-        if (e.ClickCount != 2 || !expanded || alert != null) return;
-        var p = Pos(e);
-        if (volRect.Contains(p)) return;
-        if (seekRect.Contains(p) || buttons.Values.Any(r => r.Contains(p))) return;
-        e.Handled = true;
-        AppHost.ShowHub();
     }
 
     protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
@@ -630,16 +666,16 @@ sealed class IslandView : FrameworkElement
         dc.DrawRectangle(HitBrush, null, new Rect(0, TbTop, W, 5));
 
         double w = sw.Value, h = Math.Max(0, sh.Value), cy = H - sb.Value;
-        double cx = W / 2 + S.OffsetX;
+        double cx = W / 2 + (demo == null ? S.OffsetX : 0);
         if (h < 0.5 || w < 1) return;
 
         var rect = new Rect(cx - w / 2, cy - h / 2, w, h);
-        double rad = Math.Min(h / 2, 28);
+        double rad = Math.Min(h / 2, D.Radius);
 
         // мягкое свечение цвета обложки, когда остров «налился» из полоски
         if (Glowing && h > 8)
         {
-            double k = Clamp01((clock.Elapsed.TotalSeconds - glowStart) / GlowLen);
+            double k = Clamp01((clock.Elapsed.TotalSeconds - glowStart) * Speed / GlowLen);
             if (k > 0)
             {
                 double fade = (1 - k) * (1 - k);
@@ -654,7 +690,9 @@ sealed class IslandView : FrameworkElement
             }
         }
 
-        dc.DrawRoundedRectangle(Black, h > 8 ? Outline : null, rect, rad, rad);
+        dc.PushOpacity(D.Opacity / 100d);
+        dc.DrawRoundedRectangle(Themes.Winter ? WinterBase : Black, h > 8 ? Outline : null, rect, rad, rad);
+        dc.Pop();
         if (h < 8)
         {
             if (S.StripProgress && M.Has) DrawStripProgress(dc, rect);
@@ -664,8 +702,9 @@ sealed class IslandView : FrameworkElement
         var clip = new RectangleGeometry(rect, rad, rad);
         clip.Freeze();
         dc.PushClip(clip);
+        if (Themes.Winter) Frost(dc, rect);
         double L = rect.Left, R = rect.Right, T = rect.Top;
-        double f = Clamp01((h - 44) / (100 - 44)); // 0 — компакт, 1 — раскрыт
+        double f = Clamp01((h - 48) / 52);
 
         var cm = CompactMode();
         if (cm != Mode.Strip)
@@ -687,11 +726,12 @@ sealed class IslandView : FrameworkElement
         }
 
         double ea = Clamp01((f - 0.55) / 0.45);
-        if (ea > 0.01)
+        if (ea > 0.01 && w > 180)
         {
             dc.PushOpacity(ea);
             var mode = CurrentMode();
             if (mode == Mode.Alert || alert != null) DrawAlert(dc, L, R, T, h, ea);
+            else if (expanded && history) DrawHistory(dc, rect);
             else if (mode == Mode.ExpMedia || (mode != Mode.ExpIdle && M.Has && M.Playing)) DrawExpandedMedia(dc, L, R, T, ea);
             else DrawExpandedIdle(dc, L, R, T, h, ea);
             dc.Pop();
@@ -726,7 +766,7 @@ sealed class IslandView : FrameworkElement
     {
         DrawArt(dc, new Rect(L + 6, cy - 10, 20, 20), 6);
         DrawBars(dc, R - 27, cy, 1);
-        if (Live.PillLyrics.Line is { } line && R - L > 260)
+        if ((Lyrics ?? CompactText()) is { } line && R - L > 86)
         {
             var t = Text(line, 12.5, FontWeights.SemiBold, accentBrush, R - L - 36 - 42);
             dc.DrawText(t, new Point(L + 35, cy - t.Height / 2));
@@ -892,19 +932,8 @@ sealed class IslandView : FrameworkElement
             dc.DrawRoundedRectangle(White, null, new Rect(bx, y - 2, Math.Max(4, bw * Clamp01(pos / dur)), 4), 2, 2);
 
         double cy = y + 30, cx = (L + R) / 2;
-        DrawSkip(dc, cx - 68, cy, false);
-        if (M.Playing)
-        {
-            dc.DrawRoundedRectangle(White, null, new Rect(cx - 8.5, cy - 10.5, 6, 21), 2, 2);
-            dc.DrawRoundedRectangle(White, null, new Rect(cx + 2.5, cy - 10.5, 6, 21), 2, 2);
-        }
-        else Triangle(dc, cx - 6.5, cy, 17, 20, true);
-        DrawSkip(dc, cx + 68, cy, true);
-
-        bool pip = AppHost.Web.CanPip || AppHost.Web.InPip;
-        if (pip) DrawPipIcon(dc, R - pad - 14, cy, AppHost.Web.InPip);
-
-        // громкость Windows: значок (клик — без звука), полоса (клик/перетаскивание), проценты; колесо — где угодно на острове
+        DrawControls(dc, cx, cy, alpha);
+        HistoryIcon(dc, R - pad - 10, T + 62, alpha);
         double vy = cy + 34;
         float vol = Live.SystemVolume;
         bool muted = Live.SystemMuted;
@@ -921,10 +950,6 @@ sealed class IslandView : FrameworkElement
         if (alpha > 0.9)
         {
             buttons["hub"] = art;
-            if (pip) buttons["pip"] = new Rect(R - pad - 14 - 22, cy - 20, 44, 40);
-            buttons["prev"] = new Rect(cx - 68 - 24, cy - 20, 48, 40);
-            buttons["toggle"] = new Rect(cx - 24, cy - 20, 48, 40);
-            buttons["next"] = new Rect(cx + 68 - 24, cy - 20, 48, 40);
             if (dur > 0) seekRect = new Rect(bx, y - 9, bw, 18);
             volRect = new Rect(vx - 6, vy - 10, vw + 12, 20);
             buttons["mute"] = new Rect(L + pad - 4, vy - 12, 26, 24);
@@ -979,7 +1004,8 @@ sealed class IslandView : FrameworkElement
         var next = Scheduler.NextReminder();
         DrawGlyph(dc, "", 12, Freeze(new SolidColorBrush(next == null ? Color.FromArgb(150, 255, 255, 255) : Orange)), new Point(L + 30, by));
         string rt = next == null ? global::CoolPlayer.L.T("Напоминаний нет") : $"{RelDay(next.DueAt)} {next.DueAt:HH:mm} · {next.Text}";
-        var rtx = Text(rt, 12, FontWeights.Normal, Gray, R - L - 44 - (power.has ? 90 : 22));
+        HistoryIcon(dc, R - (power.has ? 112 : 32), by, alpha);
+        var rtx = Text(rt, 12, FontWeights.Normal, Gray, Math.Max(1, R - L - (power.has ? 174 : 94)));
         dc.DrawText(rtx, new Point(L + 42, by - rtx.Height / 2));
         if (power.has)
         {
@@ -1021,10 +1047,26 @@ sealed class IslandView : FrameworkElement
 
     void DrawArt(DrawingContext dc, Rect r, double radius)
     {
-        if (M.Art != null)
+        if (Artwork != null || oldArt != null)
         {
             dc.PushClip(new RectangleGeometry(r, radius, radius));
-            dc.DrawImage(M.Art, r);
+            double f = ArtProgress;
+            if (oldArt != null && Artwork != null && f < 1)
+            {
+                var previous = r;
+                previous.Offset(-r.Width * (1 - Math.Pow(1 - f, 3)),0);
+                dc.DrawImage(oldArt, previous);
+                previous.Offset(r.Width,0);
+                dc.DrawImage(Artwork, previous);
+            }
+            else
+            {
+                if (oldArt != null && f < 1) dc.DrawImage(oldArt, r);
+                dc.PushOpacity(f);
+                if (Artwork != null) dc.DrawImage(Artwork, r);
+                else dc.DrawRectangle(Black, null, r);
+                dc.Pop();
+            }
             dc.Pop();
             return;
         }

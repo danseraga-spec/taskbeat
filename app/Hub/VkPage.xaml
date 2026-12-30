@@ -9,7 +9,7 @@
         </Grid.RowDefinitions>
 
         <!-- шапка -->
-        <DockPanel x:Name="Header" Margin="6,0,8,12">
+        <DockPanel x:Name="Header" Margin="2,6,8,18">
             <Button x:Name="BackBtn" DockPanel.Dock="Left" Style="{StaticResource Icon}" Content="&#xE72B;" ToolTip="К плейлистам"
                     Click="BackClick" Visibility="Collapsed" Margin="0,0,8,0"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -22,7 +22,7 @@
                 <Button x:Name="ExtraBtn" Style="{StaticResource Pill}" Click="ExtraClick" Margin="8,0,0,0" Visibility="Collapsed"/>
                 <Button Style="{StaticResource Icon}" Content="&#xE72C;" ToolTip="Обновить" Click="RefreshClick" Margin="6,0,0,0"/>
             </StackPanel>
-            <TextBox x:Name="SearchBox" Style="{StaticResource Search}" Tag="Исполнитель, трек или альбом" Width="440"
+            <TextBox x:Name="SearchBox" Style="{StaticResource Search}" Tag="Исполнитель, трек или альбом" Width="350"
                      HorizontalAlignment="Left" KeyDown="SearchKey" Visibility="Collapsed"/>
             <TextBlock x:Name="SubTitle" Foreground="{StaticResource Fg2}" FontSize="13" VerticalAlignment="Center"/>
         </DockPanel>
@@ -36,14 +36,15 @@
                  PreviewMouseLeftButtonUp="TrackClick" KeyDown="TrackKey" PreviewMouseRightButtonUp="TrackRightClick">
             <ListBox.ItemTemplate>
                 <DataTemplate>
-                    <Grid Height="46">
+                    <Grid Height="50">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="46"/>
+                            <ColumnDefinition Width="50"/>
                             <ColumnDefinition/>
+                            <ColumnDefinition Width="0.62*"/>
                             <ColumnDefinition Width="64"/>
                             <ColumnDefinition Width="40"/>
                         </Grid.ColumnDefinitions>
-                        <Border Width="42" Height="42" CornerRadius="8" Background="{StaticResource Panel2}" HorizontalAlignment="Left">
+                        <Border Width="46" Height="46" CornerRadius="8" Background="{StaticResource Panel2}" HorizontalAlignment="Left">
                             <Grid>
                                 <TextBlock Text="&#xEC4F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Foreground="{StaticResource Fg3}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -55,12 +56,14 @@
                             </Grid>
                         </Border>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,8,0">
-                            <TextBlock Text="{Binding Title}" FontSize="14" Foreground="{StaticResource Fg}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Title}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Fg}" TextTrimming="CharacterEllipsis"/>
                             <TextBlock Text="{Binding Artist}" FontSize="12.5" Foreground="{StaticResource Fg2}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                         </StackPanel>
-                        <TextBlock Grid.Column="2" Text="{Binding DurationText}" FontSize="12.5" Foreground="{StaticResource Fg2}"
+                        <TextBlock Grid.Column="2" Text="{Binding AlbumTitle}" FontSize="13" Foreground="{StaticResource Fg2}"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="10,0"/>
+                        <TextBlock Grid.Column="3" Text="{Binding DurationText}" FontSize="12.5" Foreground="{StaticResource Fg2}"
                                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <Button Grid.Column="3" Style="{StaticResource Icon}" Content="&#xE712;" ToolTip="Ещё" Click="MoreClick"
+                        <Button Grid.Column="4" Style="{StaticResource Icon}" Content="&#xE712;" ToolTip="Ещё" Click="MoreClick"
                                 Width="34" Height="34" FontSize="14"/>
                     </Grid>
                 </DataTemplate>
@@ -101,7 +104,7 @@
 
         <!-- вход -->
         <Border x:Name="LoginCard" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
-                Background="{StaticResource Panel}" CornerRadius="22" Padding="40,34" MaxWidth="520">
+                Background="{StaticResource Panel2}" CornerRadius="22" Padding="40,34" MaxWidth="520">
             <StackPanel>
                 <Border Width="64" Height="64" CornerRadius="18" Background="#0077FF" HorizontalAlignment="Left">
                     <TextBlock Text="VK" FontSize="26" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>

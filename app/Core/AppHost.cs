@@ -46,6 +46,8 @@ static class AppHost
             _ = SettingsStore.RecoverAsync();
             if (!startHidden) ShowHub();
             Perf.Apply();
+            Profiles.Start();
+            Maintenance.Start();
             Updater.Start();
             Live.Start();
             LastFm.Start();

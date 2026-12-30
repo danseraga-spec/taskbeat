@@ -38,7 +38,8 @@ sealed class IslandWindow : Window
     bool standIn;
     /// <summary>Окно сейчас «главное»: показывает пилюлю, трек, уведомления.
     /// Основной монитор — пока на нём нет полноэкранного приложения; иначе его подменяет второй.</summary>
-    static FullscreenBehavior Behavior => SettingsStore.Current.IslandFullscreen;
+    static FullscreenBehavior Behavior => Profiles.Fullscreen ?? SettingsStore.Current.IslandFullscreen;
+    public IslandDesign Design { get; private set; } = new();
     public bool ForcePill => primary ? fullscreen && Behavior == FullscreenBehavior.Overlay : standIn;
     public bool IsMain => primary ? !fullscreen || ForcePill : standIn;
     bool concealed;
@@ -152,6 +153,9 @@ sealed class IslandWindow : Window
         Relayout();
         Hotkeys.Register(hwnd);
         SettingsStore.Changed += SyncMonitors;
+        Profiles.Changed += ProfileChanged;
+        IslandDesign.Changed += RefreshDesign;
+        Dispatcher.InvokeAsync(SyncMonitors);
         Later(800, SyncMonitors);
         Notifications.Start(this);
 
@@ -303,14 +307,19 @@ sealed class IslandWindow : Window
 
     static IntPtr PreferredMonitor()
     {
-        var id = SettingsStore.Current.IslandMonitor;
+        var id = Profiles.Monitor ?? SettingsStore.Current.IslandMonitor;
         if (!string.IsNullOrEmpty(id))
             foreach (var display in Displays())
                 if (string.Equals(display.Id, id, StringComparison.OrdinalIgnoreCase)) return display.Handle;
         return MonitorFromPoint(new POINT(), 1);
     }
 
-    /// <summary>Полоски на остальных мониторах: создаём/убираем под текущую конфигурацию экранов.</summary>
+    void ProfileChanged() => Dispatcher.InvokeAsync(SyncMonitors);
+    void RefreshDesign()
+    {
+        foreach (var w in All) w.view.RoleChanged();
+    }
+
     void SyncMonitors()
     {
         if (!primary || hwnd == IntPtr.Zero) return;
@@ -325,7 +334,6 @@ sealed class IslandWindow : Window
             fsWnd = target?.fsWnd ?? IntPtr.Zero;
             SetFullscreen(target?.fullscreen == true);
         }
-        Relayout();
         var want = SettingsStore.Current.AllMonitors || Behavior == FullscreenBehavior.Move
             ? Monitors().Where(m => m != monitor).ToList()
             : [];
@@ -345,7 +353,12 @@ sealed class IslandWindow : Window
                 w.SetFullscreen(true);
             }
         }
-        foreach (var o in others) o.Relayout();
+        var displays = Displays().ToList();
+        foreach (var w in All)
+        {
+            w.Design = IslandDesign.For(displays.FirstOrDefault(d => d.Handle == w.monitor).Id ?? "");
+            w.Relayout();
+        }
         var fg = GetForegroundWindow();
         if (IsFullscreen(fg) && !All.Any(w => w.hwnd == fg))
             foreach (var w in All) w.OnForegroundChanged(fg, false);
@@ -543,6 +556,10 @@ sealed class IslandWindow : Window
 
     public void Cleanup()
     {
+        SettingsStore.Changed -= SyncMonitors;
+        Profiles.Changed -= ProfileChanged;
+        IslandDesign.Changed -= RefreshDesign;
+        IslandDesign.Flush();
         foreach (var o in others) o.Close();
         others.Clear();
         fsWatch?.Stop();

@@ -13,6 +13,10 @@ sealed class SessionVm
     public string Title { get; init; } = "";
     public string Artist { get; init; } = "";
     public bool Playing { get; init; }
+    public bool Pinned { get; init; }
+    public string PinGlyph => Pinned ? "\uE73E" : "\uE718";
+    public string PinTip => Pinned ? (L.En ? "Return to automatic selection" : "Вернуть автовыбор")
+        : (L.En ? "Use on the island" : "Выбрать для острова");
     public string PlayGlyph => Playing ? "" : "";
     public string Letter => App.Length > 0 ? App[..1].ToUpperInvariant() : "?";
     public Brush Color => new SolidColorBrush(App switch
@@ -33,6 +37,7 @@ internal partial class RemotePage : UserControl
     readonly DispatcherTimer debounce = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
     readonly List<GSMTC.GlobalSystemMediaTransportControlsSession> watched = [];
     bool hooked;
+    int generation;
 
     public RemotePage()
     {
@@ -43,19 +48,20 @@ internal partial class RemotePage : UserControl
 
     public void OnShown()
     {
-        var mgr = AppHost.Media.Manager;
-        if (mgr != null && !hooked)
+        if (!hooked)
         {
-            mgr.SessionsChanged += OnAny;
+            AppHost.Media.SourcesChanged += Kick;
             hooked = true;
         }
+        UpdateSource();
         Kick();
     }
 
     void Unhook()
     {
-        var mgr = AppHost.Media.Manager;
-        if (mgr != null && hooked) mgr.SessionsChanged -= OnAny;
+        if (hooked) AppHost.Media.SourcesChanged -= Kick;
+        generation++;
+        debounce.Stop();
         hooked = false;
         foreach (var s in watched)
         {
@@ -65,15 +71,20 @@ internal partial class RemotePage : UserControl
         watched.Clear();
     }
 
-    void OnAny(GSMTC.GlobalSystemMediaTransportControlsSessionManager m, GSMTC.SessionsChangedEventArgs a) => Kick();
     void OnProps(GSMTC.GlobalSystemMediaTransportControlsSession s, GSMTC.MediaPropertiesChangedEventArgs a) => Kick();
     void OnPlayback(GSMTC.GlobalSystemMediaTransportControlsSession s, GSMTC.PlaybackInfoChangedEventArgs a) => Kick();
-    void Kick() => Dispatcher.InvokeAsync(() => { debounce.Stop(); debounce.Start(); });
+    void Kick() => Dispatcher.InvokeAsync(() =>
+    {
+        if (!hooked) return;
+        UpdateSource();
+        debounce.Stop(); debounce.Start();
+    });
 
     async Task RefreshAsync()
     {
         var mgr = AppHost.Media.Manager;
         if (mgr == null) return;
+        int request = ++generation;
         foreach (var s in watched) { s.MediaPropertiesChanged -= OnProps; s.PlaybackInfoChanged -= OnPlayback; }
         watched.Clear();
 
@@ -86,8 +97,10 @@ internal partial class RemotePage : UserControl
                 s.PlaybackInfoChanged += OnPlayback;
                 watched.Add(s);
                 var p = await s.TryGetMediaPropertiesAsync();
+                if (request != generation) return;
                 list.Add(new SessionVm
                 {
+                    Pinned = Equals(s, AppHost.Media.Pinned),
                     Session = s,
                     App = MediaService.FriendlyApp(s.SourceAppUserModelId),
                     Title = string.IsNullOrEmpty(p?.Title) ? global::CoolPlayer.L.T("Без названия") : p!.Title,
@@ -96,12 +109,21 @@ internal partial class RemotePage : UserControl
                 });
             }
             catch (Exception ex) { Program.Log(ex); }
+            if (request != generation) return;
         }
         Sessions.ItemsSource = list;
         Empty.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     static GSMTC.GlobalSystemMediaTransportControlsSession? Of(object s) => ((s as FrameworkElement)?.DataContext as SessionVm)?.Session;
+
+    void UpdateSource() => Source.Content = (L.En ? "Island · " : "Остров · ") + AudioPage.SourceLabel() + "   ▾";
+    void ChooseSource(object s, RoutedEventArgs e) => AudioPage.SourceMenu(Source);
+    void PinClick(object s, RoutedEventArgs e)
+    {
+        var session = Of(s);
+        AppHost.Media.SelectSource(Equals(session, AppHost.Media.Pinned) ? null : session);
+    }
 
     void ToggleClick(object s, RoutedEventArgs e) => _ = Of(s)?.TryTogglePlayPauseAsync();
     void NextClick(object s, RoutedEventArgs e) => _ = Of(s)?.TrySkipNextAsync();

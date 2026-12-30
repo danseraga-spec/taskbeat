@@ -6,6 +6,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using GSMTC = global::Windows.Media.Control;
 using Streams = global::Windows.Storage.Streams;
+using Session = global::Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
 
 namespace CoolPlayer;
 
@@ -39,6 +40,15 @@ sealed class MediaService(Dispatcher ui)
 {
     GSMTC.GlobalSystemMediaTransportControlsSessionManager? mgr;
     GSMTC.GlobalSystemMediaTransportControlsSession? cur;
+    public Session? Pinned { get; private set; }
+    public event Action? SourcesChanged;
+    int revision;
+
+    public void SelectSource(Session? session)
+    {
+        Pinned = session;
+        Attach();
+    }
     string title = "", artist = "", key = "";
     BitmapSource? art;
     Color accent = Color.FromRgb(235, 235, 240);
@@ -61,7 +71,19 @@ sealed class MediaService(Dispatcher ui)
 
     void Attach()
     {
-        var s = mgr?.GetCurrentSession();
+        Session? s;
+        try
+        {
+            if (Pinned != null && mgr?.GetSessions().Contains(Pinned) != true) Pinned = null;
+            s = Pinned ?? mgr?.GetCurrentSession();
+        }
+        catch (Exception ex) { Debug.WriteLine(ex); return; }
+        SourcesChanged?.Invoke();
+        if (Equals(s, cur)) return;
+        revision++;
+        title = artist = key = "";
+        art = null;
+        accent = Color.FromRgb(235, 235, 240);
         if (cur != null)
         {
             cur.MediaPropertiesChanged -= OnProps;
@@ -93,12 +115,13 @@ sealed class MediaService(Dispatcher ui)
             return;
         }
         bool trackChanged = false;
+        int request = props ? ++revision : revision;
         try
         {
             if (props)
             {
                 var p = await s.TryGetMediaPropertiesAsync();
-                if (s != cur) return;
+                if (s != cur || request != revision) return;
                 string t = p?.Title ?? "";
                 string ar = string.IsNullOrEmpty(p?.Artist) ? p?.AlbumArtist ?? "" : p!.Artist;
                 string k = s.SourceAppUserModelId + "|" + t + "|" + ar;
@@ -112,7 +135,7 @@ sealed class MediaService(Dispatcher ui)
             }
         }
         catch (Exception ex) { Debug.WriteLine(ex); }
-        Publish(trackChanged, s);
+        if (s == cur && request == revision) Publish(trackChanged, s);
     }
 
     void Publish(bool trackChanged, GSMTC.GlobalSystemMediaTransportControlsSession? s)

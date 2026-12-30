@@ -48,6 +48,7 @@ sealed class WebSurface(string key, string title, string home)
         Web.IsDocumentPlayingAudioChanged += (_, _) => StateChanged?.Invoke();
         Web.SourceChanged += (_, _) => StateChanged?.Invoke();
         Web.Navigate(Home);
+        _ = Maintenance.CheckCacheAsync();
     }
 
     public void Show(IntPtr parent, System.Drawing.Rectangle bounds)
@@ -69,11 +70,20 @@ sealed class WebSurface(string key, string title, string home)
     }
 
     /// <summary>Усыпить, если скрыта и ничего не играет — почти ноль CPU и меньше памяти.</summary>
+    bool suspending;
     public async Task TrySuspendAsync()
     {
-        if (Controller is { IsVisible: false } && !PlayingAudio && !InPip && SettingsStore.Current.SuspendTabs)
+        if (!suspending && Controller is { IsVisible: false } && !PlayingAudio && !InPip && SettingsStore.Current.SuspendTabs)
         {
-            try { await Web!.TrySuspendAsync(); } catch { }
+            suspending = true;
+            try
+            {
+                var web = Web!;
+                if (await web.TrySuspendAsync() && (Controller.IsVisible || PlayingAudio || InPip || !SettingsStore.Current.SuspendTabs))
+                    web.Resume();
+            }
+            catch { }
+            finally { suspending = false; }
         }
     }
 
@@ -86,7 +96,7 @@ sealed class WebHub : IDisposable
 
     public static Task<CoreWebView2Environment> EnvironmentAsync() => env ??= CoreWebView2Environment.CreateAsync(
         null, Path.Combine(AppHost.LocalDir, "Web"),
-        new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI"));
+        new CoreWebView2EnvironmentOptions("--disk-cache-size=268435456 --autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI"));
 
     public WebSurface YouTube { get; } = new("youtube", "YouTube", "https://www.youtube.com/");
     public WebSurface SoundCloud { get; } = new("soundcloud", "SoundCloud", "https://soundcloud.com/discover");
@@ -104,7 +114,11 @@ sealed class WebHub : IDisposable
             sleeper.Stop();
             foreach (var s in All) await s.TrySuspendAsync();
         };
-        foreach (var s in All) s.StateChanged += () => PipStateChanged?.Invoke();
+        foreach (var s in All) s.StateChanged += () =>
+        {
+            PipStateChanged?.Invoke();
+            if (s.Controller is { IsVisible: false } && !s.PlayingAudio && !s.InPip) ScheduleSleep();
+        };
     }
 
     public WebSurface? Get(string key) => All.FirstOrDefault(s => s.Key == key);
@@ -142,6 +156,7 @@ sealed class WebHub : IDisposable
 
     public void Dispose()
     {
+        sleeper.Stop();
         pip?.Close();
         foreach (var s in All) s.Dispose();
     }

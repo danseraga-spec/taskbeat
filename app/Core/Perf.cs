@@ -11,11 +11,20 @@ namespace CoolPlayer;
 /// </summary>
 static class Perf
 {
-    public static bool Game => SettingsStore.Current.PerfMode == "game";
+    static bool? temporary;
+    public static bool Game => temporary ?? (SettingsStore.Current.PerfMode == "game");
+    internal static void Override(bool? game)
+    {
+        bool before = Game;
+        temporary = game;
+        if (before == Game) return;
+        Apply();
+        Changed?.Invoke();
+    }
     public static event Action? Changed;
 
     static GameOptions O => SettingsStore.Current.Game;
-    public static bool NoIslandAnim => Game && O.IslandAnimations;
+    public static bool NoIslandAnim => Profiles.NoAnimation || (Game && O.IslandAnimations);
     public static bool NoIslandEq => Game && O.IslandEqualizer;
     public static bool NoLyricsAnim => Game && O.LyricsAnimations;
     public static bool NoBackdrop => Game && O.LyricsBackdrop;

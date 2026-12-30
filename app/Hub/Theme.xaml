@@ -3,16 +3,34 @@
                     xmlns:local="clr-namespace:CoolPlayer">
 
     <local:FractionWidth x:Key="Frac"/>
+    <Style x:Key="ShelfButton" TargetType="Button">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="box" Background="{TemplateBinding Background}" CornerRadius="10" Padding="9,6">
+                        <ContentPresenter VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="box" Property="Background" Value="{DynamicResource Hover}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 
     <!-- Палитра Taskbeat: чистый чёрный, как у острова, и акцент из обложки текущего трека -->
     <SolidColorBrush x:Key="Bg" Color="#000000"/>
-    <SolidColorBrush x:Key="Panel" Color="#0B0B0D"/>
-    <SolidColorBrush x:Key="Panel2" Color="#141417"/>
-    <SolidColorBrush x:Key="Hover" Color="#1A1A1E"/>
+    <SolidColorBrush x:Key="Panel" Color="#101012"/>
+    <SolidColorBrush x:Key="Panel2" Color="#1C1C20"/>
+    <SolidColorBrush x:Key="Hover" Color="#27272C"/>
     <SolidColorBrush x:Key="Line" Color="#1C1C20"/>
     <SolidColorBrush x:Key="Fg" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="Fg2" Color="#9A9AA3"/>
-    <SolidColorBrush x:Key="Fg3" Color="#5C5C64"/>
+    <SolidColorBrush x:Key="Fg3" Color="#919199"/>
     <SolidColorBrush x:Key="Accent" Color="#FFC24A"/>
     <SolidColorBrush x:Key="Gold" Color="#FFC24A"/>
     <FontFamily x:Key="Ui">Segoe UI Variable Display, Segoe UI</FontFamily>
@@ -20,14 +38,14 @@
 
     <!-- пункт меню слева -->
     <Style x:Key="Nav" TargetType="RadioButton">
-        <Setter Property="Foreground" Value="{StaticResource Fg2}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Fg2}"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Margin" Value="0,1"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="b" Background="Transparent" CornerRadius="10" Padding="12,9">
+                    <Border x:Name="b" Background="Transparent" CornerRadius="10" Padding="12,7">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="30"/>
@@ -35,17 +53,17 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="ic" Text="{TemplateBinding Tag}" FontFamily="{StaticResource Icons}" FontSize="16"
                                        VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
-                            <ContentPresenter Grid.Column="1" VerticalAlignment="Center" TextElement.FontSize="14"/>
+                            <ContentPresenter Grid.Column="1" VerticalAlignment="Center" TextElement.FontSize="13.5" TextElement.FontWeight="SemiBold"/>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="b" Property="Background" Value="{StaticResource Hover}"/>
-                            <Setter Property="Foreground" Value="{StaticResource Fg}"/>
+                            <Setter TargetName="b" Property="Background" Value="{DynamicResource Hover}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="b" Property="Background" Value="{StaticResource Panel2}"/>
-                            <Setter Property="Foreground" Value="{StaticResource Fg}"/>
+                            <Setter TargetName="b" Property="Background" Value="{DynamicResource Panel2}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
                             <Setter TargetName="ic" Property="Foreground" Value="{DynamicResource Accent}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -55,15 +73,15 @@
     </Style>
 
     <Style x:Key="NavHeader" TargetType="TextBlock">
-        <Setter Property="Foreground" Value="{StaticResource Fg3}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Fg3}"/>
         <Setter Property="FontSize" Value="11"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Margin" Value="12,18,0,6"/>
+        <Setter Property="Margin" Value="12,15,0,6"/>
     </Style>
 
     <!-- круглая кнопка-иконка -->
     <Style x:Key="Icon" TargetType="Button">
-        <Setter Property="Foreground" Value="{StaticResource Fg2}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Fg2}"/>
         <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
         <Setter Property="FontSize" Value="15"/>
         <Setter Property="Width" Value="38"/>
@@ -78,8 +96,8 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="b" Property="Background" Value="{StaticResource Hover}"/>
-                            <Setter Property="Foreground" Value="{StaticResource Fg}"/>
+                            <Setter TargetName="b" Property="Background" Value="{DynamicResource Hover}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.35"/>
@@ -95,16 +113,16 @@
         <Setter Property="Width" Value="44"/>
         <Setter Property="Height" Value="44"/>
         <Setter Property="FontSize" Value="17"/>
-        <Setter Property="Foreground" Value="{StaticResource Bg}"/>
+        <Setter Property="Foreground" Value="Black"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="b" Background="{StaticResource Fg}" CornerRadius="22">
+                    <Border x:Name="b" Background="{DynamicResource Accent}" CornerRadius="22">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="b" Property="Background" Value="{DynamicResource Accent}"/>
+                            <Setter TargetName="b" Property="Background" Value="White"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -114,8 +132,8 @@
 
     <!-- «пилюля»-кнопка -->
     <Style x:Key="Pill" TargetType="Button">
-        <Setter Property="Foreground" Value="{StaticResource Fg}"/>
-        <Setter Property="Background" Value="{StaticResource Panel2}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+        <Setter Property="Background" Value="{DynamicResource Panel2}"/>
         <Setter Property="Padding" Value="16,8"/>
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="Cursor" Value="Hand"/>
@@ -142,8 +160,8 @@
     </Style>
     <!-- переключатель-«таблетка» (вкладки в окнах) -->
     <Style x:Key="PillTab" TargetType="RadioButton">
-        <Setter Property="Foreground" Value="{StaticResource Fg2}"/>
-        <Setter Property="Background" Value="{StaticResource Panel2}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Fg2}"/>
+        <Setter Property="Background" Value="{DynamicResource Panel2}"/>
         <Setter Property="Padding" Value="14,7"/>
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="Cursor" Value="Hand"/>
@@ -170,7 +188,7 @@
 
     <!-- кнопки окна -->
     <Style x:Key="Caption" TargetType="Button">
-        <Setter Property="Foreground" Value="{StaticResource Fg2}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Fg2}"/>
         <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
         <Setter Property="FontSize" Value="10"/>
         <Setter Property="Width" Value="46"/>
@@ -184,8 +202,8 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="b" Property="Background" Value="{StaticResource Hover}"/>
-                            <Setter Property="Foreground" Value="{StaticResource Fg}"/>
+                            <Setter TargetName="b" Property="Background" Value="{DynamicResource Hover}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -212,7 +230,7 @@
 
     <!-- строка трека -->
     <Style x:Key="TrackRow" TargetType="ListBoxItem">
-        <Setter Property="Foreground" Value="{StaticResource Fg}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="Template">
@@ -223,10 +241,10 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="b" Property="Background" Value="{StaticResource Hover}"/>
+                            <Setter TargetName="b" Property="Background" Value="{DynamicResource Hover}"/>
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="b" Property="Background" Value="{StaticResource Panel2}"/>
+                            <Setter TargetName="b" Property="Background" Value="{DynamicResource Panel2}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -243,7 +261,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Slider">
                     <Grid x:Name="root" Background="Transparent" Height="18">
-                        <Border Height="4" CornerRadius="2" Background="{StaticResource Hover}" VerticalAlignment="Center"/>
+                        <Border Height="4" CornerRadius="2" Background="{DynamicResource Hover}" VerticalAlignment="Center"/>
                         <Border Height="4" CornerRadius="2" Background="{DynamicResource Accent}" VerticalAlignment="Center" HorizontalAlignment="Left">
                             <Border.Width>
                                 <MultiBinding Converter="{StaticResource Frac}">
@@ -298,15 +316,15 @@
 
     <!-- текстовое поле поиска -->
     <Style x:Key="Search" TargetType="TextBox">
-        <Setter Property="Foreground" Value="{StaticResource Fg}"/>
-        <Setter Property="CaretBrush" Value="{StaticResource Fg}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+        <Setter Property="CaretBrush" Value="{DynamicResource Fg}"/>
         <Setter Property="FontSize" Value="14"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
-                    <Border x:Name="b" Background="{StaticResource Panel2}" CornerRadius="20" Padding="16,0" Height="40" BorderThickness="1" BorderBrush="Transparent">
+                    <Border x:Name="b" Background="{DynamicResource Panel2}" CornerRadius="20" Padding="16,0" Height="40" BorderThickness="1" BorderBrush="Transparent">
                         <Grid>
-                            <TextBlock Text="{TemplateBinding Tag}" Foreground="{StaticResource Fg3}" VerticalAlignment="Center" Margin="2,0,0,0"
+                            <TextBlock Text="{TemplateBinding Tag}" Foreground="{DynamicResource Fg3}" VerticalAlignment="Center" Margin="2,0,0,0"
                                        x:Name="ph" Visibility="Collapsed" IsHitTestVisible="False"/>
                             <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
                         </Grid>

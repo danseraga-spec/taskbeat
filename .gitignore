@@ -2,8 +2,13 @@
 bin/
 obj/
 dist/
+dist-preview/
 *_wpftmp.csproj
 *.zip
+node_modules/
+tools/openui/wandb/
+tools/openui/.venv/
+tools/openui/.env*
 
 # IDE
 .vs/

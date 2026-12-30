@@ -181,12 +181,20 @@ internal partial class IslandSettingsPage : UserControl
         }
 
         if (AutoStartBox.IsChecked != Autostart.Enabled) Autostart.Enabled = AutoStartBox.IsChecked == true;
-        model.Reminders = cur.Reminders; // живой список, не копия
-        // поля плеера меняются вне этой страницы — не затираем их
-        model.Volume = cur.Volume; model.Shuffle = cur.Shuffle; model.RepeatOne = cur.RepeatOne;
-        model.StartMinimized = cur.StartMinimized; model.SuspendTabs = cur.SuspendTabs; model.LastPage = cur.LastPage;
-        model.IslandMonitor = MonitorPicker.SelectedValue as string ?? model.IslandMonitor;
-        SettingsStore.Replace(model);
+        // The editor can stay open across theme, profile and playback changes.
+        cur = SettingsStore.Current;
+        cur.IslandMonitor = MonitorPicker.SelectedValue as string ?? model.IslandMonitor;
+        cur.CollapseToStrip=model.CollapseToStrip; cur.StripFullWidth=model.StripFullWidth;
+        cur.IdleContent=model.IdleContent; cur.StripProgress=model.StripProgress;
+        cur.IslandScale=model.IslandScale; cur.OffsetX=model.OffsetX;
+        cur.AllMonitors=model.AllMonitors; cur.IslandFullscreen=model.IslandFullscreen;
+        cur.TrackPeek=model.TrackPeek; cur.ClipboardToast=model.ClipboardToast; cur.PowerToast=model.PowerToast;
+        cur.WinNotifications=model.WinNotifications; cur.HideWinBanners=model.HideWinBanners;
+        cur.IslandDownloads=model.IslandDownloads; cur.IslandBtBattery=model.IslandBtBattery;
+        cur.IslandVolume=model.IslandVolume; cur.IslandLyrics=model.IslandLyrics;
+        cur.ReminderSound=model.ReminderSound; cur.Rules=model.Rules;
+        cur.City=model.City; cur.CityResolved=model.CityResolved; cur.Lat=model.Lat; cur.Lon=model.Lon;
+        SettingsStore.Touch();
         Reload();
         AppHost.Toast(L.T("Настройки острова сохранены"));
     }

@@ -27,12 +27,14 @@ internal partial class HubWindow : Window
 #pragma warning disable WPF0001 // Fluent-стили для стандартных контролов
         ThemeMode = Themes.IsLight ? ThemeMode.Light : ThemeMode.Dark;
 #pragma warning restore WPF0001
-        Background = Brushes.Black;
+        Background = (Brush)FindResource("Bg");
+        if (SettingsStore.Current.Theme=="glass") Background=new SolidColorBrush(Color.FromArgb(190,12,16,24));
         Volume.Value = AppHost.Player.Volume;
 
         SourceInitialized += (_, _) =>
         {
             Handle = new WindowInteropHelper(this).Handle;
+            if(SettingsStore.Current.Theme=="glass"){ int backdrop=3; DwmSetWindowAttribute(Handle,38,ref backdrop,4); }
             int round = 2, dark = 1;
             DwmSetWindowAttribute(Handle, 33, ref round, 4); // скруглённые углы Windows 11
             DwmSetWindowAttribute(Handle, 20, ref dark, 4);  // тёмная рамка
@@ -42,8 +44,17 @@ internal partial class HubWindow : Window
         AppHost.Player.Error += ShowToast;
         AppHost.Player.SleepChanged += UpdateSleepText;
         Loaded += (_, _) => UpdateSleepText();
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.F11 && !e.Handled && current != "settings")
+            {
+                e.Handled = true;
+                StageWindow.Open();
+            }
+        };
         AppHost.Web.PipStateChanged += UpdatePip;
         tick.Tick += (_, _) => UpdateProgress();
+        Perf.Changed += () => tick.Interval=TimeSpan.FromMilliseconds(Perf.Game?1000:500);
         saveLater.Tick += (_, _) => { saveLater.Stop(); SettingsStore.Save(); };
         toastTimer.Tick += (_, _) => { toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
 
@@ -69,7 +80,7 @@ internal partial class HubWindow : Window
         Closing += (_, e) => { e.Cancel = true; Hide(); }; // плеер и остров продолжают работать
 
         Navigate(SettingsStore.Current.LastPage);
-        if (current == "") Navigate("vk:my");
+        if (current == "") Navigate("home");
         UpdateBar();
     }
 
@@ -97,6 +108,11 @@ internal partial class HubWindow : Window
         if (pages.GetValueOrDefault(key) is IslandSettingsPage isl) isl.SelectTab(tab);
     }
 
+    void QuickSearch(object s,RoutedEventArgs e)=>Navigate("vk:search");
+    void QueueClick(object s,RoutedEventArgs e)=>Navigate("vk:queue");
+    void AudioClick(object s,RoutedEventArgs e)=>Navigate("audio");
+    void StageClick(object s,RoutedEventArgs e)=>StageWindow.Open();
+
     void FeedbackClick(object sender, RoutedEventArgs e)
     {
         ((System.Windows.Controls.RadioButton)sender).IsChecked = false;
@@ -107,15 +123,24 @@ internal partial class HubWindow : Window
 
     void ShowPage(string key)
     {
-        if (current == key) return;
         if (LyricsHost.Visibility == Visibility.Visible) CloseLyrics();
+        if (current == key) return;
         if (pages.GetValueOrDefault(current) is WebPage old) old.Deactivate();
         current = key;
         SettingsStore.Current.LastPage = key;
         if (!pages.TryGetValue(key, out var page)) pages[key] = page = CreatePage(key);
         PageHost.Content = page;
+        if (!Perf.Game && SystemParameters.ClientAreaAnimation && page is not WebPage)
+            PageHost.BeginAnimation(OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(.45,1,TimeSpan.FromMilliseconds(180)) { FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop });
         PageTitle.Text = key switch
         {
+            "home" => L.En ? "Home" : "Главная",
+            "collections" => L.En ? "My collections" : "Мои подборки",
+            "stats" => L.En ? "Listening stats" : "Статистика",
+            "audio" => L.En ? "Audio" : "Звук",
+            "studio" => L.En ? "Island studio" : "Студия острова",
+            "profiles" => L.En ? "Profiles" : "Профили",
+            "maintenance" => L.En ? "Diagnostics" : "Диагностика",
             "vk:my" => L.T("Моя музыка"), "vk:recs" => L.T("Рекомендации"), "vk:playlists" => L.T("Плейлисты"), "vk:search" => L.T("Поиск"),
             "vk:queue" => L.T("Очередь"), "vk:history" => L.T("История"), "local" => L.T("На компьютере"),
             "web:youtube" => "YouTube", "web:soundcloud" => "SoundCloud", "web:yandex" => L.T("Яндекс Музыка"),
@@ -129,6 +154,13 @@ internal partial class HubWindow : Window
 
     static FrameworkElement CreatePage(string key) => key switch
     {
+        "home" => new HomePage(),
+        "collections" => new CollectionsPage(),
+        "stats" => new StatsPage(),
+        "audio" => new AudioPage(),
+        "studio" => new StudioPage(),
+        "profiles" => new ProfilesPage(),
+        "maintenance" => new MaintenancePage(),
         "vk:my" => new VkPage(VkMode.My),
         "vk:recs" => new VkPage(VkMode.Recs),
         "vk:playlists" => new VkPage(VkMode.Playlists),
@@ -161,14 +193,14 @@ internal partial class HubWindow : Window
             BarTitle.Text = m.Title;
             BarArtist.Text = m.Artist;
             Art.ImageSource = m.Art ?? (ours ? Cover(p.Current!) : null);
-            BarSource.Text = ours ? L.T("VK Музыка") : SourceName(m.App);
+            BarSource.Text = ours ? (p.Current!.Source=="Local" ? L.T("На компьютере") : L.T("VK Музыка")) : SourceName(m.App);
         }
         else if (p.Current != null)
         {
             BarTitle.Text = p.Current.Title;
             BarArtist.Text = p.Current.Artist;
             Art.ImageSource = Cover(p.Current);
-            BarSource.Text = L.T("VK Музыка");
+            BarSource.Text = p.Current.Source=="Local" ? L.T("На компьютере") : L.T("VK Музыка");
         }
         else
         {
@@ -183,7 +215,7 @@ internal partial class HubWindow : Window
         ShuffleBtn.Foreground = p.Shuffle ? (Brush)FindResource("Accent") : (Brush)FindResource("Fg2");
         RepeatBtn.Foreground = p.RepeatOne ? (Brush)FindResource("Accent") : (Brush)FindResource("Fg2");
 
-        var a = m.Has && m.Art != null ? Palette.Accent(m.Accent) : Color.FromRgb(255, 194, 74);
+        var a = m.Has && m.Art != null ? Palette.Accent(m.Accent) : Themes.Accent;
         if (a != accent)
         {
             accent = a;
@@ -214,6 +246,7 @@ internal partial class HubWindow : Window
 
     void UpdateProgress()
     {
+        TrackWave.Refresh();
         var m = AppHost.Media.State;
         double pos = m.Has ? m.Position : AppHost.Player.Position;
         double dur = m.Has ? m.Dur : AppHost.Player.Duration;
