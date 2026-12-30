@@ -40,6 +40,8 @@ sealed class IslandWindow : Window
     /// Основной монитор — пока на нём нет полноэкранного приложения; иначе его подменяет второй.</summary>
     static FullscreenBehavior Behavior => Profiles.Fullscreen ?? SettingsStore.Current.IslandFullscreen;
     public IslandDesign Design { get; private set; } = new();
+    // The compact media label follows the primary pill during a fullscreen handoff.
+    public int MediaInfo => standIn && Root is { } main ? main.Design.Info : Design.Info;
     public bool ForcePill => primary ? fullscreen && Behavior == FullscreenBehavior.Overlay : standIn;
     public bool IsMain => primary ? !fullscreen || ForcePill : standIn;
     bool concealed;

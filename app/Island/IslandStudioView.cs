@@ -12,8 +12,9 @@ sealed partial class IslandView
     IslandDesign D => demo ?? host.Design;
     bool Still => D.Motion == 2 || Perf.NoIslandAnim || Profiles.NoAnimation;
     double Speed => D.Speed / 100d;
-    string? Lyrics => demo == null && D.Info == 0 ? Live.PillLyrics.Line : null;
-    string? CompactText() => D.Info switch
+    int MediaInfo => demo?.Info ?? host.MediaInfo;
+    string? Lyrics => demo == null && MediaInfo == 0 ? Live.PillLyrics.Line : null;
+    string? CompactText() => MediaInfo switch
     {
         1 => M.Title, 2 => M.Artist, 3 => $"{M.Title} · {M.Artist}",
         4 => DateTime.Now.ToString("HH:mm"), _ => null
