@@ -95,7 +95,18 @@ sealed class IslandMenu : Window
         list.Children.Add(timerPanel);
         Item("", L.T("Новое напоминание…"), () => host.OpenSettings(2));
         Item("", L.T("Настройки острова…"), () => host.OpenSettings());
-        Item("", L.En ? "Audio" : "Звук", () => AudioPage.OpenMenu());
+        var audio = Item("", L.En ? "Audio" : "Звук", null);
+        audio.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            if (closing) return;
+            // Let Windows restore focus before the audio popup captures the mouse.
+            Closed += (_, _) => Dispatcher.InvokeAsync(() =>
+            {
+                if (open == null) AudioPage.OpenMenu();
+            }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+            Dismiss();
+        };
         Item("", L.En ? "Island studio" : "Конструктор острова", () => AppHost.ShowHub("studio"));
         Item("", L.T("Отзыв или баг…"), FeedbackWindow.Open);
         Sep();
